@@ -1,0 +1,3 @@
+"""
+MedHelp Django Configuration Package
+"""

@@ -1,0 +1,749 @@
+/**
+ * MedHelp Analysis Page
+ * Full report upload, AI analysis, and Q&A with backend integration.
+ */
+
+import React, { useState, useRef, useEffect } from 'react';
+import { useSearchParams, useNavigate } from 'react-router-dom';
+import { Button, Card, Badge } from '../components/ui/UIComponents';
+import {
+  Upload, FileText, MessageSquare, Download, AlertTriangle,
+  Send, Activity, Loader, ArrowLeft, RefreshCw
+} from 'lucide-react';
+import { useReportUpload } from '../src/hooks/useReport';
+import { useAnalysis, useQA } from '../src/hooks/useAI';
+import reportService from '../src/services/reportService';
+import type { XRayReport, AIAnalysis, ChatMessage } from '../src/types';
+
+// Helper component to format text with basic markdown (bold, lists, etc.)
+const FormattedText: React.FC<{ text: string }> = ({ text }) => {
+  if (!text) return null;
+
+  // Split by newlines to handle paragraphs and lists
+  const lines = text.split('\n');
+
+  return (
+    <div className="space-y-2">
+      {lines.map((line, i) => {
+        // Handle bullet points
+        if (line.trim().startsWith('* ') || line.trim().startsWith('- ')) {
+          const content = line.trim().substring(2);
+          return (
+            <div key={i} className="flex items-start ml-2">
+              <span className="flex-shrink-0 h-1.5 w-1.5 rounded-full bg-teal-500 mt-2 mr-2"></span>
+              <span className="text-gray-700">
+                {parseBold(content)}
+              </span>
+            </div>
+          );
+        }
+
+        // Handle headers (simplified)
+        if (line.trim().startsWith('### ')) {
+          return <h4 key={i} className="text-md font-bold text-gray-800 mt-4 mb-1">{line.trim().substring(4)}</h4>;
+        }
+        if (line.trim().startsWith('## ')) {
+          return <h3 key={i} className="text-lg font-bold text-gray-900 mt-5 mb-2">{line.trim().substring(3)}</h3>;
+        }
+
+        // Default paragraph
+        return (
+          <p key={i} className="text-gray-700 leading-relaxed">
+            {parseBold(line)}
+          </p>
+        );
+      })}
+    </div>
+  );
+};
+
+// Helper for bold text parsing
+const parseBold = (text: string) => {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={i} className="font-bold text-gray-900">{part.slice(2, -2)}</strong>;
+    }
+    return part;
+  });
+};
+
+export const Analysis: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const reportIdFromUrl = searchParams.get('id');
+
+  // Upload flow state
+  const {
+    state: uploadState,
+    progress,
+    report: uploadedReport,
+    error: uploadError,
+    upload,
+    cancel,
+    reset: resetUpload,
+  } = useReportUpload();
+
+  // Current report (either from upload or URL)
+  const [currentReport, setCurrentReport] = useState<XRayReport | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [loadingReport, setLoadingReport] = useState(false);
+
+  // AI state
+  const reportId = currentReport?.id || null;
+
+  // If we just uploaded the report, don't auto-fetch the analysis (it won't exist yet)
+  // This avoids the 404 error and lets the user click "Generate Analysis" manually
+  const isNewUpload = !!uploadedReport && currentReport?.id === uploadedReport.id;
+
+  const {
+    analysis,
+    isLoading: analysisLoading,
+    error: analysisError,
+    generateAnalysis
+  } = useAnalysis(reportId, { autoFetch: !isNewUpload });
+
+  const {
+    messages,
+    isLoading: chatLoading,
+    error: chatError,
+    askQuestion,
+  } = useQA(reportId);
+
+  // UI state
+  const [activeTab, setActiveTab] = useState<'report' | 'chat'>('report');
+  const [inputMessage, setInputMessage] = useState('');
+  const [fileError, setFileError] = useState<string | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
+
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  // Convert ChatMessage to display format
+  const displayMessages: ChatMessage[] = messages.map(m => ({
+    ...m,
+    role: m.role === 'assistant' ? 'assistant' : 'user',
+  }));
+
+  // Load report from URL if provided
+  useEffect(() => {
+    if (reportIdFromUrl) {
+      setLoadingReport(true);
+      reportService.getReport(parseInt(reportIdFromUrl))
+        .then(report => {
+          setCurrentReport(report);
+          // Set preview URL from report file
+          if (report.file) {
+            setPreviewUrl(reportService.getReportFileUrl(report.file));
+          }
+        })
+        .catch(err => {
+          console.error('Failed to load report:', err);
+        })
+        .finally(() => {
+          setLoadingReport(false);
+        });
+    }
+  }, [reportIdFromUrl]);
+
+  // Update current report when upload completes
+  useEffect(() => {
+    if (uploadedReport) {
+      setCurrentReport(uploadedReport);
+      // Also set preview URL from the report file if not already set
+      if (uploadedReport.file) {
+        setPreviewUrl(reportService.getReportFileUrl(uploadedReport.file));
+      } else if (!previewUrl && uploadedReport.file_url) {
+        setPreviewUrl(uploadedReport.file_url);
+      }
+    }
+  }, [uploadedReport, previewUrl]);
+
+  // Supported file types
+  const SUPPORTED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
+  const SUPPORTED_EXTENSIONS = ['.pdf', '.jpg', '.jpeg', '.png'];
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFileError(null);
+
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+
+      // Validate file type
+      const extension = '.' + file.name.split('.').pop()?.toLowerCase();
+      const isSupported = SUPPORTED_TYPES.includes(file.type) ||
+        SUPPORTED_EXTENSIONS.includes(extension);
+
+      if (!isSupported) {
+        setFileError(`File type not supported. Please upload a PDF, JPEG, or PNG file.`);
+        setSelectedFile(null);
+        setPreviewUrl(null);
+        e.target.value = ''; // Reset input
+        return;
+      }
+
+      // Validate file size (50MB max)
+      const MAX_SIZE = 50 * 1024 * 1024;
+      if (file.size > MAX_SIZE) {
+        setFileError(`File too large. Maximum size is 50MB.`);
+        setSelectedFile(null);
+        setPreviewUrl(null);
+        e.target.value = '';
+        return;
+      }
+
+      setSelectedFile(file);
+      setPreviewUrl(URL.createObjectURL(file));
+    }
+  };
+
+  const handleUpload = async () => {
+    if (!selectedFile) return;
+
+    // Reset current report state before starting upload to prevent race conditions
+    setCurrentReport(null);
+
+    await upload(selectedFile);
+  };
+
+  const handleDownload = async () => {
+    if (!analysis || !currentReport) return;
+
+    try {
+      // Use the service to download the PDF from the backend
+      const blob = await reportService.downloadReport(currentReport.id);
+
+      // Create a URL for the blob
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `MedHelp_Report_${currentReport.id}.pdf`; // PDF extension
+      document.body.appendChild(a);
+      a.click();
+
+      // Cleanup
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err) {
+      console.error('Download failed:', err);
+      setDownloadError('Failed to generate PDF report. Please try again.');
+      // Auto-hide after 5 seconds
+      setTimeout(() => setDownloadError(null), 5000);
+    }
+  };
+
+  const handleSendMessage = async () => {
+    if (!inputMessage.trim() || !currentReport) return;
+    const question = inputMessage;
+    setInputMessage('');
+    await askQuestion(question);
+  };
+
+  const handleNewUpload = () => {
+    resetUpload();
+    setCurrentReport(null);
+    setPreviewUrl(null);
+    setSelectedFile(null);
+    navigate('/analysis');
+  };
+
+  // Scroll to bottom of chat
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [displayMessages, activeTab]);
+
+  // Determine current step
+  const getStep = (): 'upload' | 'processing' | 'result' => {
+    if (loadingReport) return 'processing';
+    if (currentReport) return 'result';
+    // Also check if upload state is 'complete' with an uploaded report
+    if (uploadState === 'complete' && uploadedReport) return 'result';
+    if (uploadState === 'uploading' || uploadState === 'processing' || uploadState === 'analyzing') return 'processing';
+    return 'upload';
+  };
+
+  const step = getStep();
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 lg:h-[calc(100vh-64px)]">
+
+      {/* UPLOAD STEP */}
+      {step === 'upload' && (
+        <div className="max-w-xl mx-auto mt-12">
+          <Card className="p-8 text-center">
+            <div className="mx-auto flex items-center justify-center h-20 w-20 rounded-full bg-teal-100 mb-6">
+              <Upload className="h-10 w-10 text-teal-600" />
+            </div>
+            <h2 className="text-2xl font-bold text-gray-900 mb-2">Upload Lung X-Ray</h2>
+            <p className="text-gray-500 mb-8">
+              Supported formats: PDF, JPEG, PNG. <br />
+              Maximum file size: 50MB.
+            </p>
+
+            <div className="mb-6">
+              <input
+                type="file"
+                id="file-upload"
+                className="hidden"
+                accept=".pdf,.jpg,.jpeg,.png"
+                onChange={handleFileChange}
+              />
+              <label
+                htmlFor="file-upload"
+                className="cursor-pointer inline-flex items-center px-6 py-3 border border-gray-300 shadow-sm text-base font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500"
+              >
+                Select File
+              </label>
+            </div>
+
+            {selectedFile && (
+              <div className="mb-6 p-4 bg-gray-50 rounded-lg text-left flex items-center">
+                <FileText className="h-8 w-8 text-gray-400 mr-3" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-900 truncate">{selectedFile.name}</p>
+                  <p className="text-xs text-gray-500">
+                    {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* File validation error toast */}
+            {fileError && (
+              <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-left flex items-start">
+                <AlertTriangle className="h-5 w-5 text-red-500 mr-3 mt-0.5 flex-shrink-0" />
+                <div className="flex-1">
+                  <p className="text-sm font-medium text-red-800">Invalid File</p>
+                  <p className="text-sm text-red-700">{fileError}</p>
+                </div>
+                <button
+                  onClick={() => setFileError(null)}
+                  className="text-red-500 hover:text-red-700 ml-2"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            {uploadError && (
+              <div className="mb-6 p-4 bg-red-50 rounded-lg text-left">
+                <p className="text-sm text-red-700">{uploadError.message}</p>
+              </div>
+            )}
+
+            <Button
+              onClick={handleUpload}
+              disabled={!selectedFile}
+              className="w-full py-3 text-lg"
+            >
+              Start Analysis
+            </Button>
+
+            <p className="mt-4 text-xs text-gray-400">
+              By uploading, you agree to our Terms of Service.
+            </p>
+          </Card>
+        </div>
+      )}
+
+      {/* PROCESSING STEP */}
+      {step === 'processing' && (
+        <div className="flex flex-col items-center justify-center h-full">
+          <div className="relative h-32 w-32">
+            <div className="absolute inset-0 border-4 border-gray-200 rounded-full"></div>
+            <div className="absolute inset-0 border-4 border-teal-500 rounded-full border-t-transparent animate-spin"></div>
+            <Activity className="absolute inset-0 m-auto h-12 w-12 text-teal-600 animate-pulse" />
+          </div>
+
+          <h2 className="mt-8 text-xl font-semibold text-gray-900">
+            {uploadState === 'uploading' ? 'Uploading...' : 'Processing Report...'}
+          </h2>
+
+          {progress && (
+            <div className="mt-4 w-64">
+              <div className="bg-gray-200 rounded-full h-2">
+                <div
+                  className="bg-teal-500 h-2 rounded-full transition-all"
+                  style={{ width: `${progress.percentage}%` }}
+                />
+              </div>
+              <p className="text-sm text-gray-500 mt-2 text-center">{progress.percentage}%</p>
+            </div>
+          )}
+
+          <p className="text-gray-500 mt-2">
+            {uploadState === 'uploading'
+              ? 'Uploading your file...'
+              : 'Extracting text and preparing for analysis...'}
+          </p>
+
+          <button
+            onClick={cancel}
+            className="mt-4 text-sm text-gray-500 hover:text-gray-700"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {/* RESULT STEP */}
+      {step === 'result' && currentReport && (
+        <div className="flex flex-col lg:flex-row gap-6 lg:h-full lg:overflow-hidden">
+
+          {/* Left Column: Image/File Viewer */}
+          <div className="lg:w-1/2 flex flex-col">
+            <div className="flex items-center mb-4">
+              <button
+                onClick={handleNewUpload}
+                className="flex items-center text-gray-600 hover:text-gray-900"
+              >
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                New Upload
+              </button>
+            </div>
+
+            <Card className="flex-grow min-h-[300px] lg:min-h-0 bg-gray-900 flex items-center justify-center overflow-hidden relative">
+              {currentReport.file_type === 'image' ? (
+                <img
+                  src={previewUrl || currentReport.file_url}
+                  alt="X-ray Analysis"
+                  className="max-h-full max-w-full object-contain"
+                  onError={(e) => {
+                    // If image fails to load, show fallback
+                    (e.target as HTMLImageElement).style.display = 'none';
+                  }}
+                />
+              ) : (
+                <div className="text-center p-8">
+                  <FileText className="h-16 w-16 text-gray-400 mx-auto mb-4" />
+                  <p className="text-gray-300">{currentReport.original_filename}</p>
+                  <p className="text-gray-500 text-sm mt-2">
+                    {currentReport.file_type?.toUpperCase() || 'PDF'} Document
+                  </p>
+                </div>
+              )}
+              <div className="absolute top-4 left-4">
+                <Badge type={currentReport.ai_status === 'completed' ? 'success' : 'warning'}>
+                  {currentReport.ai_status === 'completed' ? 'Ready' : currentReport.ai_status}
+                </Badge>
+              </div>
+            </Card>
+
+            <div className="mt-4 flex flex-col gap-3 bg-white p-4 rounded-lg shadow-sm">
+              {/* Analysis Error Display */}
+              {analysisError && (
+                <div className="flex items-start gap-3 p-3 bg-red-50 border border-red-200 rounded-lg">
+                  <AlertTriangle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-red-800">
+                      {analysisError.statusCode === 429 ? 'Rate Limit Reached' : 'Analysis Failed'}
+                    </p>
+                    <p className="text-sm text-red-700">{analysisError.message}</p>
+                    {analysisError.statusCode === 429 && (
+                      <p className="text-xs text-red-600 mt-1">
+                        💡 Tip: Wait 60 seconds before retrying.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Download Error Display */}
+              {downloadError && (
+                <div className="flex items-start gap-3 p-3 bg-red-50 border border-red-200 rounded-lg animate-fade-in">
+                  <AlertTriangle className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-red-800">Download Failed</p>
+                    <p className="text-sm text-red-700">{downloadError}</p>
+                  </div>
+                  <button
+                    onClick={() => setDownloadError(null)}
+                    className="text-red-500 hover:text-red-700 ml-2"
+                  >
+                    ×
+                  </button>
+                </div>
+              )}
+
+              <div className="flex justify-between items-center">
+                <div>
+                  <p className="text-sm text-gray-500">Analysis Status</p>
+                  <p className={`text-lg font-semibold ${analysisError ? 'text-red-600' : analysis ? 'text-teal-600' : 'text-gray-600'}`}>
+                    {analysisError ? 'Error' : analysis ? 'Complete' : 'Pending'}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  {!analysis && (
+                    <Button
+                      variant="secondary"
+                      onClick={generateAnalysis}
+                      disabled={analysisLoading}
+                    >
+                      {analysisLoading ? (
+                        <Loader className="h-4 w-4 mr-2 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                      )}
+                      {analysisError ? 'Retry Analysis' : 'Generate Analysis'}
+                    </Button>
+                  )}
+                  <Button variant="outline" onClick={handleDownload} disabled={!analysis}>
+                    <Download className="h-4 w-4 mr-2" /> Download Report
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column: Findings & Chat */}
+          <div className="lg:w-1/2 flex flex-col h-full min-h-[600px] lg:min-h-0">
+            <div className="bg-white rounded-t-lg shadow-sm border-b border-gray-200 flex">
+              <button
+                onClick={() => setActiveTab('report')}
+                className={`flex-1 py-4 text-center text-sm font-medium ${activeTab === 'report'
+                  ? 'text-teal-600 border-b-2 border-teal-600'
+                  : 'text-gray-500 hover:text-gray-700'
+                  }`}
+              >
+                <div className="flex items-center justify-center">
+                  <FileText className="w-4 h-4 mr-2" /> Findings
+                </div>
+              </button>
+              <button
+                onClick={() => setActiveTab('chat')}
+                className={`flex-1 py-4 text-center text-sm font-medium ${activeTab === 'chat'
+                  ? 'text-teal-600 border-b-2 border-teal-600'
+                  : 'text-gray-500 hover:text-gray-700'
+                  }`}
+              >
+                <div className="flex items-center justify-center">
+                  <MessageSquare className="w-4 h-4 mr-2" /> Ask AI
+                </div>
+              </button>
+            </div>
+
+            <div className="flex-grow overflow-hidden flex flex-col min-h-0 bg-white shadow-sm border border-t-0 border-gray-200 rounded-b-lg relative">
+
+              {/* TAB: REPORT */}
+              {activeTab === 'report' && (
+                <div className="p-6 overflow-y-auto h-full">
+                  {analysisLoading ? (
+                    <div className="flex items-center justify-center h-full">
+                      <Loader className="h-8 w-8 animate-spin text-teal-600" />
+                    </div>
+                  ) : analysis ? (
+                    <>
+                      <div className="mb-6">
+                        <h3 className="text-lg font-bold text-gray-900 mb-2">Summary</h3>
+                        <FormattedText text={analysis.summary || ''} />
+                      </div>
+
+                      <div className="mb-6">
+                        <h3 className="text-lg font-bold text-gray-900 mb-2">Key Findings</h3>
+                        <div className="space-y-2">
+                          {analysis.findings?.map((finding, idx) => (
+                            <div key={idx} className="flex items-start">
+                              <span className="flex-shrink-0 h-1.5 w-1.5 rounded-full bg-teal-500 mt-2 mr-2"></span>
+                              <div className="text-gray-700 flex-1">
+                                <FormattedText text={finding} />
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {analysis.concerns && analysis.concerns.length > 0 && (
+                        <div className="mb-6">
+                          <h3 className="text-lg font-bold text-gray-900 mb-2">Areas of Concern</h3>
+                          <div className="space-y-2">
+                            {analysis.concerns.map((concern, idx) => (
+                              <div key={idx} className="flex items-start">
+                                <span className="flex-shrink-0 h-1.5 w-1.5 rounded-full bg-yellow-500 mt-2 mr-2"></span>
+                                <div className="text-gray-700 flex-1">
+                                  <FormattedText text={concern} />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {analysis.recommendations && analysis.recommendations.length > 0 && (
+                        <div className="mb-6">
+                          <h3 className="text-lg font-bold text-gray-900 mb-2">Recommendations</h3>
+                          <div className="space-y-2">
+                            {analysis.recommendations.map((rec, idx) => (
+                              <div key={idx} className="flex items-start">
+                                <span className="flex-shrink-0 h-1.5 w-1.5 rounded-full bg-blue-500 mt-2 mr-2"></span>
+                                <div className="text-gray-700 flex-1">
+                                  <FormattedText text={rec} />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="mb-4">
+                        <p className="text-sm text-gray-500">
+                          Confidence Score: <span className="font-semibold text-teal-600">
+                            {((analysis.confidence_score || 0) * 100).toFixed(0)}%
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="mt-8 p-4 bg-yellow-50 rounded-md border border-yellow-101">
+                        <div className="flex">
+                          <AlertTriangle className="h-5 w-5 text-yellow-600 mr-2 flex-shrink-0" />
+                          <div className="text-sm text-yellow-700">
+                            <strong>Disclaimer:</strong> {analysis.disclaimer}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center h-full text-center">
+                      <FileText className="h-12 w-12 text-gray-300 mb-4" />
+                      <h3 className="text-lg font-medium text-gray-900 mb-2">No Analysis Yet</h3>
+                      <p className="text-gray-500 mb-4">
+                        Click "Generate Analysis" to have AI analyze this report.
+                      </p>
+                      <Button onClick={generateAnalysis} disabled={analysisLoading}>
+                        Generate Analysis
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB: CHAT */}
+              {activeTab === 'chat' && (
+                <div className="flex flex-col h-full">
+                  {/* Chat Messages Area - flex-grow with proper scrolling */}
+                  <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gradient-to-b from-gray-50 to-white min-h-0">
+                    {/* Empty State */}
+                    {displayMessages.length === 0 && (
+                      <div className="flex flex-col items-center justify-center h-full text-center">
+                        <div className="w-16 h-16 bg-teal-100 rounded-full flex items-center justify-center mb-4">
+                          <MessageSquare className="h-8 w-8 text-teal-600" />
+                        </div>
+                        <h3 className="text-lg font-semibold text-gray-900 mb-2">Ask About Your X-Ray</h3>
+                        <p className="text-gray-500 text-sm max-w-xs mb-6">
+                          Get detailed answers about your lung X-ray findings, concerns, or recommendations.
+                        </p>
+
+                        {/* Suggested Questions */}
+                        <div className="space-y-2 w-full max-w-sm">
+                          <p className="text-xs text-gray-400 uppercase tracking-wide mb-2">Suggested Questions</p>
+                          {[
+                            "What does this X-ray show about my lung health?",
+                            "Are there any signs of concern I should know about?",
+                            "What should I discuss with my doctor?"
+                          ].map((q, idx) => (
+                            <button
+                              key={idx}
+                              onClick={() => {
+                                setInputMessage(q);
+                              }}
+                              className="w-full text-left px-4 py-3 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 hover:border-teal-300 hover:bg-teal-50/50 transition-all duration-200 shadow-sm"
+                            >
+                              {q}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Messages */}
+                    {displayMessages.length > 0 && (
+                      <div className="space-y-4">
+                        {displayMessages.map((msg) => (
+                          <div
+                            key={msg.id}
+                            className={`flex items-end gap-2 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                          >
+                            {/* AI Avatar */}
+                            {msg.role === 'assistant' && (
+                              <div className="flex-shrink-0 w-8 h-8 bg-gradient-to-br from-teal-500 to-teal-600 rounded-full flex items-center justify-center shadow-sm">
+                                <Activity className="w-4 h-4 text-white" />
+                              </div>
+                            )}
+
+                            <div
+                              className={`max-w-[75%] rounded-2xl px-4 py-3 ${msg.role === 'user'
+                                ? 'bg-gradient-to-r from-teal-600 to-teal-500 text-white rounded-br-md shadow-md'
+                                : 'bg-white text-gray-800 border border-gray-100 rounded-bl-md shadow-sm'
+                                }`}
+                            >
+                              {msg.isLoading ? (
+                                <div className="flex items-center gap-1.5 py-1">
+                                  <div className="w-2 h-2 bg-teal-400 rounded-full animate-bounce"></div>
+                                  <div className="w-2 h-2 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
+                                  <div className="w-2 h-2 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
+                                </div>
+                              ) : (
+                                <div className="text-sm leading-relaxed">
+                                  <FormattedText text={msg.content} />
+                                </div>
+                              )}
+                            </div>
+
+                            {/* User Avatar */}
+                            {msg.role === 'user' && (
+                              <div className="flex-shrink-0 w-8 h-8 bg-gradient-to-br from-gray-600 to-gray-700 rounded-full flex items-center justify-center shadow-sm">
+                                <span className="text-white text-xs font-medium">You</span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                        <div ref={chatEndRef} />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Input Area - Fixed at bottom */}
+                  <div className="flex-shrink-0 p-4 border-t border-gray-100 bg-white">
+                    {chatError && (
+                      <div className="flex items-center gap-2 text-sm text-red-600 mb-3 bg-red-50 px-3 py-2 rounded-lg">
+                        <AlertTriangle className="w-4 h-4" />
+                        {chatError.message}
+                      </div>
+                    )}
+                    <div className="flex items-end gap-3">
+                      <div className="flex-1 relative">
+                        <input
+                          type="text"
+                          className="w-full border border-gray-200 rounded-xl px-4 py-3 pr-12 focus:ring-2 focus:ring-teal-500/20 focus:border-teal-400 outline-none transition-all duration-200 bg-gray-50/50 placeholder-gray-400"
+                          placeholder="Ask anything about your X-ray..."
+                          value={inputMessage}
+                          onChange={(e) => setInputMessage(e.target.value)}
+                          onKeyPress={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
+                          disabled={chatLoading}
+                        />
+                      </div>
+                      <button
+                        onClick={handleSendMessage}
+                        disabled={!inputMessage.trim() || chatLoading}
+                        className={`flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center transition-all duration-200 ${inputMessage.trim() && !chatLoading
+                          ? 'bg-gradient-to-r from-teal-600 to-teal-500 text-white shadow-lg shadow-teal-500/30 hover:shadow-xl hover:shadow-teal-500/40 hover:scale-105'
+                          : 'bg-gray-100 text-gray-400 cursor-not-allowed'
+                          }`}
+                      >
+                        <Send className={`w-5 h-5 ${chatLoading ? 'animate-pulse' : ''}`} />
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-2 text-center">
+                      AI responses are for informational purposes only. Always consult your healthcare provider.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default Analysis;

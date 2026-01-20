@@ -1,0 +1,425 @@
+MedHelp Production-Grade Django Backend Implementation Plan
+Overview
+Building a HIPAA-compliant, production-grade Django REST Framework backend for MedHelp, an AI-powered healthcare application for lung X-ray report analysis. The system will leverage the existing NotebookLM RAG implementation from EDTREX, adapted for medical domain requirements.
+
+Key Architecture Decisions
+1. NotebookLM RAG Reuse Strategy
+The existing EDTREX NotebookLM implementation will be copied and adapted with:
+
+Medical-specific prompt profiles
+Namespace isolation (medhelp prefix)
+Healthcare-safe response formatting
+Mandatory disclaimer injection
+2. Database Strategy
+Environment	Database	Vector Support
+Development	SQLite	JSON/Text fallback
+Production	PostgreSQL 15+	pgvector extension
+3. Multi-Tenancy Approach
+Report-level isolation via user_id + tenant_id foreign keys
+Future SaaS scaling via tenant middleware
+Vector namespace separation per tenant
+User Review Required
+IMPORTANT
+
+HIPAA Compliance Scope: This implementation focuses on technical security controls. Full HIPAA compliance requires organizational policies, BAAs with cloud providers, and audit procedures beyond code.
+
+WARNING
+
+AI Disclaimer Policy: All AI-generated medical feedback will include mandatory disclaimers. The system will NOT provide diagnoses - only educational observations. Please confirm this approach aligns with your legal requirements.
+
+CAUTION
+
+Gemini API Key: Ensure your Google Cloud project has Gemini API enabled and appropriate quotas. Rate limiting will be enforced on AI endpoints.
+
+Proposed Changes
+Core Django Project Setup
+[NEW] 
+manage.py
+Django management script with secure settings module configuration.
+
+[NEW] 
+requirements.txt
+Production dependencies including:
+
+Django 5.2.10
+djangorestframework
+djangorestframework-simplejwt
+django-environ
+django-filter
+django-cors-headers
+drf-spectacular
+psycopg2-binary (production)
+pgvector
+sentence-transformers
+google-generativeai
+pdfplumber, pypdf, pytesseract
+Pillow
+python-docx
+reportlab (PDF generation)
+argon2-cffi
+celery, redis
+pytest, pytest-django
+Configuration Module
+[NEW] 
+config/
+init
+.py
+[NEW] 
+config/settings/base.py
+Core Django settings with:
+
+Environment variable configuration via django-environ
+Argon2 password hashing
+JWT configuration with refresh token rotation + blacklist
+DRF configuration with throttling
+Secure headers configuration
+PHI-safe logging (no sensitive data)
+[NEW] 
+config/settings/development.py
+SQLite database with vector fallback configuration.
+
+[NEW] 
+config/settings/production.py
+PostgreSQL with pgvector, strict security settings.
+
+[NEW] 
+config/urls.py
+Root URL configuration with API routing and documentation endpoints.
+
+Core App (Shared Utilities)
+[NEW] 
+apps/core/
+init
+.py
+[NEW] 
+apps/core/exceptions.py
+Global exception handler with consistent JSON format:
+
+{
+  "success": false,
+  "error_code": "INVALID_REPORT",
+  "message": "The uploaded report could not be processed"
+}
+[NEW] 
+apps/core/permissions.py
+Object-level permissions ensuring users can only access their own reports.
+
+[NEW] 
+apps/core/throttling.py
+Custom rate limiting for auth, upload, and AI endpoints.
+
+[NEW] 
+apps/core/middleware.py
+Security middleware and tenant context middleware for future multi-tenancy.
+
+Users App
+[NEW] 
+apps/users/models.py
+Custom User model:
+
+email (unique, primary identifier)
+password (Argon2 hashed)
+name
+is_active
+tenant_id (for future SaaS)
+timestamps
+[NEW] 
+apps/users/serializers.py
+Registration, login, profile serializers with validation.
+
+[NEW] 
+apps/users/views.py
+Auth endpoints:
+
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/refresh
+GET /api/users/me
+PATCH /api/users/me
+[NEW] 
+apps/users/urls.py
+Reports App
+[NEW] 
+apps/reports/models.py
+class XRayReport:
+    user (FK)
+    file (FileField with secure upload path)
+    original_filename
+    file_type (pdf/image)
+    ai_status (pending/processing/completed/failed)
+    extracted_text
+    metadata (JSONField)
+    created_at
+    updated_at
+class AIAnalysis:
+    report (FK)
+    summary
+    findings (JSONField)
+    concerns (JSONField)
+    disclaimer
+    created_at
+class AIQuestion:
+    report (FK)
+    question_text
+    ai_answer
+    citations (JSONField)
+    created_at
+class ReportChunk:
+    report (FK)
+    chunk_index
+    chunk_text
+    embedding (VectorField or JSONField fallback)
+    metadata (JSONField)
+[NEW] 
+apps/reports/serializers.py
+[NEW] 
+apps/reports/views.py
+Report endpoints:
+
+POST /api/reports/upload
+GET /api/reports/
+GET /api/reports/{id}
+GET /api/reports/{id}/download
+[NEW] 
+apps/reports/services.py
+Report processing and PDF generation services.
+
+RAG Engine (Copied from NotebookLM)
+[NEW] 
+apps/rag_engine/
+init
+.py
+[NEW] 
+apps/rag_engine/processor.py
+Adapted from EDTREX 
+processor.py
+ - handles Parse → Chunk → Embed → Store pipeline.
+
+[NEW] 
+apps/rag_engine/embeddings.py
+Copied from EDTREX - sentence-transformers with hash fallback.
+
+[NEW] 
+apps/rag_engine/chunking.py
+Copied from EDTREX - recursive text splitting.
+
+[NEW] 
+apps/rag_engine/retrieval.py
+Adapted from EDTREX - hybrid vector + keyword search with MedHelp namespace isolation.
+
+[NEW] 
+apps/rag_engine/generator.py
+Adapted from EDTREX - RAG answer generation with medical prompts.
+
+[NEW] 
+apps/rag_engine/parsers.py
+Copied from EDTREX - PDF/DOCX parsing with OCR support.
+
+[NEW] 
+apps/rag_engine/exceptions.py
+Copied from EDTREX.
+
+[NEW] 
+apps/rag_engine/context_budget.py
+Copied from EDTREX - token budget management.
+
+[NEW] 
+apps/rag_engine/gemini_client.py
+Adapted from EDTREX - Gemini API wrapper with medical-specific configuration.
+
+AI Adapter (Medical Domain Layer)
+[NEW] 
+apps/ai_adapter/
+init
+.py
+[NEW] 
+apps/ai_adapter/loaders.py
+X-ray report ingestion pipeline:
+
+Accept PDF/image
+Extract text (OCR-ready)
+Chunk text
+Send to RAG engine
+Store embeddings
+[NEW] 
+apps/ai_adapter/prompts.py
+Medical-safe prompt profiles:
+
+No diagnosis claims
+Neutral, cautious language
+Mandatory disclaimers
+No hallucinated certainty
+Educational observations only
+[NEW] 
+apps/ai_adapter/services.py
+Bridge to RAG engine:
+
+analyze_report(report_id) → AIAnalysis
+ask_question(report_id, question) → AIQuestion
+[NEW] 
+apps/ai_adapter/validators.py
+Safety checks:
+
+Input sanitization
+Output validation
+Disclaimer enforcement
+AI Views
+[NEW] 
+apps/ai_adapter/views.py
+AI endpoints:
+
+POST /api/ai/analyze/{report_id}
+POST /api/ai/ask/{report_id}
+[NEW] 
+apps/ai_adapter/urls.py
+Report Download
+[NEW] 
+apps/reports/pdf_generator.py
+Professional medical report generation:
+
+Patient info section
+AI findings summary
+Concerns highlighted
+Timestamp
+Mandatory disclaimer
+Template-based rendering via ReportLab
+Celery Tasks
+[NEW] 
+apps/reports/tasks.py
+Background processing:
+
+process_report_async(report_id)
+generate_analysis_async(report_id)
+[NEW] 
+config/celery.py
+Celery configuration with Redis broker.
+
+Testing
+[NEW] 
+tests/
+init
+.py
+[NEW] 
+tests/conftest.py
+Pytest fixtures with mocked Gemini API and vector search.
+
+[NEW] 
+tests/test_auth.py
+[NEW] 
+tests/test_reports.py
+[NEW] 
+tests/test_ai.py
+[NEW] 
+tests/test_rag.py
+Tests for vector namespace isolation and disclaimer enforcement.
+
+Documentation
+[NEW] 
+README.md
+Comprehensive documentation:
+
+Setup instructions
+Environment variables
+SQLite → PostgreSQL migration
+NotebookLM RAG reuse explanation
+AI provider switching guide
+[NEW] 
+.env.example
+Template for environment variables.
+
+Project Structure
+medhelp/backend/
+├── manage.py
+├── requirements.txt
+├── .env.example
+├── README.md
+├── config/
+│   ├── __init__.py
+│   ├── celery.py
+│   ├── urls.py
+│   └── settings/
+│       ├── __init__.py
+│       ├── base.py
+│       ├── development.py
+│       └── production.py
+├── apps/
+│   ├── core/
+│   │   ├── __init__.py
+│   │   ├── apps.py
+│   │   ├── exceptions.py
+│   │   ├── permissions.py
+│   │   ├── throttling.py
+│   │   └── middleware.py
+│   ├── users/
+│   │   ├── __init__.py
+│   │   ├── apps.py
+│   │   ├── models.py
+│   │   ├── serializers.py
+│   │   ├── views.py
+│   │   ├── urls.py
+│   │   └── admin.py
+│   ├── reports/
+│   │   ├── __init__.py
+│   │   ├── apps.py
+│   │   ├── models.py
+│   │   ├── serializers.py
+│   │   ├── views.py
+│   │   ├── urls.py
+│   │   ├── services.py
+│   │   ├── pdf_generator.py
+│   │   ├── tasks.py
+│   │   └── admin.py
+│   ├── rag_engine/
+│   │   ├── __init__.py
+│   │   ├── processor.py
+│   │   ├── embeddings.py
+│   │   ├── chunking.py
+│   │   ├── retrieval.py
+│   │   ├── generator.py
+│   │   ├── parsers.py
+│   │   ├── exceptions.py
+│   │   ├── context_budget.py
+│   │   └── gemini_client.py
+│   └── ai_adapter/
+│       ├── __init__.py
+│       ├── apps.py
+│       ├── loaders.py
+│       ├── prompts.py
+│       ├── services.py
+│       ├── validators.py
+│       ├── views.py
+│       └── urls.py
+├── tests/
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── test_auth.py
+│   ├── test_reports.py
+│   ├── test_ai.py
+│   └── test_rag.py
+└── media/
+    └── reports/  # Secure file uploads
+Verification Plan
+Automated Tests
+# Run full test suite
+pytest --cov=apps --cov-report=html
+# Run specific test categories
+pytest tests/test_auth.py -v
+pytest tests/test_reports.py -v
+pytest tests/test_ai.py -v
+pytest tests/test_rag.py -v
+Manual Verification
+Auth Flow: Register → Login → Refresh token → Access protected endpoints
+Report Upload: Upload PDF → Verify extraction → Check chunk storage
+AI Analysis: Trigger analysis → Verify disclaimer present → Check findings format
+RAG Q&A: Ask question → Verify contextual answer with citations
+Report Download: Generate PDF → Verify all sections present
+Rate Limiting: Exceed limits → Verify 429 responses
+Object Permissions: Attempt cross-user access → Verify 403
+Security Checks
+ No hardcoded secrets in codebase
+ All endpoints require authentication
+ Object-level permissions enforced
+ Rate limiting active on sensitive endpoints
+ PHI not logged
+ Secure file upload paths
+ CORS properly configured

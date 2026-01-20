@@ -1,0 +1,8 @@
+{
+  "name": "MedHelp",
+  "description": "A professional AI-powered lung X-ray analysis platform for patients and doctors. Features secure reporting, AI analysis, and interactive chat.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone"
+  ]
+}

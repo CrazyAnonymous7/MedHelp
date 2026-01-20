@@ -1,0 +1,17 @@
+@import "tailwindcss";
+
+/* Custom base styles */
+body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background-color: #f8fafc;
+}
+
+/* Custom scrollbar for chat */
+.scrollbar-hide::-webkit-scrollbar {
+    display: none;
+}
+
+.scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}

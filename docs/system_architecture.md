@@ -25,7 +25,7 @@ graph TD
     end
     
     subgraph "Intelligence Layer"
-        AI -->|Generate| Gemini[Gemini 1.5 Pro]
+        AI -->|Generate| Gemini[Gemini 2.5 Pro]
         RAG -->|Retrieval| Gemini
     end
     

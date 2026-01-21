@@ -13,7 +13,7 @@ graph TD
     
     B -- PDF Document --> C[Text Pipeline]
     C --> D[Retrieve ALL Text Chunks]
-    D --> E[Send to Gemini Pro (Text)]
+    D --> E[Send to Gemini Pro Text]
     E --> F[Generate Structured JSON]
     
     B -- JPEG/PNG Image --> G[Vision Pipeline]

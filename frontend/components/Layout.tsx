@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../src/context/AuthContext';
-import { Menu, X, Activity, User, LogOut, Home } from 'lucide-react';
+import { Menu, X, Activity, User, LogOut, Home, Droplets } from 'lucide-react';
 import { AppRoute } from '../src/types';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -20,6 +20,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const navLinks = [
     { name: 'Dashboard', path: AppRoute.DASHBOARD, icon: Home },
     { name: 'Analysis', path: AppRoute.ANALYSIS, icon: Activity },
+    { name: 'Want Blood', path: AppRoute.WANT_BLOOD, icon: Droplets },
     { name: 'Profile', path: AppRoute.PROFILE, icon: User },
   ];
 
@@ -80,6 +81,12 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 </div>
               ) : (
                 <div className="flex items-center gap-2">
+                  <Link
+                    to={AppRoute.WANT_BLOOD}
+                    className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-red-50 hover:text-red-600"
+                  >
+                    Want Blood
+                  </Link>
                   <Link
                     to={AppRoute.LOGIN}
                     className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
@@ -144,6 +151,13 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 </>
               ) : (
                 <>
+                  <Link
+                    to={AppRoute.WANT_BLOOD}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-red-50 hover:text-red-600"
+                  >
+                    Want Blood
+                  </Link>
                   <Link
                     to={AppRoute.LOGIN}
                     onClick={() => setIsMobileMenuOpen(false)}

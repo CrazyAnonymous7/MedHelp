@@ -13,6 +13,7 @@ import { AuthPage } from './pages/Auth';
 import { Dashboard } from './pages/Dashboard';
 import { Analysis } from './pages/Analysis';
 import { Profile } from './pages/Profile';
+import { WantBlood } from './pages/WantBlood';
 import { AppRoute } from './src/types';
 
 // Create React Query client
@@ -91,6 +92,10 @@ const AppRoutes = () => {
               <AuthPage mode="register" />
             </PublicOnlyRoute>
           }
+        />
+        <Route
+          path={AppRoute.WANT_BLOOD}
+          element={<WantBlood />}
         />
 
         {/* Protected Routes */}

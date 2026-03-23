@@ -171,6 +171,7 @@ export enum AppRoute {
     ANALYSIS = '/analysis',
     ANALYSIS_DETAIL = '/analysis/:id',
     PROFILE = '/profile',
+    WANT_BLOOD = '/want-blood',
 }
 
 // =============================================================================

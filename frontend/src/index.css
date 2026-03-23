@@ -1,17 +1,60 @@
 @import "tailwindcss";
 
-/* Custom base styles */
+:root {
+  --mh-bg: #f6f8f5;
+  --mh-surface: #ffffff;
+  --mh-surface-soft: #f1f8f3;
+  --mh-primary: #1f9d66;
+  --mh-primary-deep: #15784d;
+  --mh-primary-soft: #daf0e2;
+  --mh-accent: #56d07c;
+  --mh-text: #0f172a;
+  --mh-muted: #475569;
+  --mh-border: #d8e5dc;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
 body {
-    font-family: 'Inter', system-ui, sans-serif;
-    background-color: #f8fafc;
+  font-family: "Inter", system-ui, sans-serif;
+  color: var(--mh-text);
+  background: linear-gradient(180deg, #f8fbf9 0%, var(--mh-bg) 100%);
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--mh-primary);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Custom scrollbar for chat */
 .scrollbar-hide::-webkit-scrollbar {
-    display: none;
+  display: none;
 }
 
 .scrollbar-hide {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../src/context/AuthContext';
-import { Menu, X, Activity, User, LogOut, FileText, Home } from 'lucide-react';
+import { Menu, X, Activity, User, LogOut, Home } from 'lucide-react';
 import { AppRoute } from '../src/types';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -9,6 +9,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+
+  const isAuthRoute = location.pathname === AppRoute.LOGIN || location.pathname === AppRoute.REGISTER;
 
   const handleLogout = () => {
     logout();
@@ -22,98 +24,140 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   ];
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between h-16">
-            <div className="flex">
-              <Link to={isAuthenticated ? AppRoute.DASHBOARD : AppRoute.LANDING} className="flex-shrink-0 flex items-center">
-                <Activity className="h-8 w-8 text-teal-600" />
-                <span className="ml-2 text-xl font-bold text-gray-900 tracking-tight">MedHelp</span>
-              </Link>
-              <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
-                {isAuthenticated && navLinks.map((link) => (
-                  <Link
-                    key={link.name}
-                    to={link.path}
-                    className={`${location.pathname === link.path
-                      ? 'border-teal-500 text-gray-900'
-                      : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-                      } inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium`}
-                  >
-                    <link.icon className="w-4 h-4 mr-2" />
-                    {link.name}
-                  </Link>
-                ))}
-              </div>
-            </div>
-            <div className="hidden sm:ml-6 sm:flex sm:items-center">
-              {isAuthenticated ? (
-                <div className="flex items-center space-x-4">
-                  <span className="text-sm text-gray-700">Hello, <strong>{user?.name}</strong></span>
-                  <button
-                    onClick={handleLogout}
-                    className="p-1 rounded-full text-gray-400 hover:text-gray-500 focus:outline-none"
-                    title="Logout"
-                  >
-                    <LogOut className="h-6 w-6" />
-                  </button>
+    <div className="min-h-screen bg-[var(--mh-bg)] text-slate-900">
+      <header className="sticky top-0 z-50 border-b border-[var(--mh-border)] bg-white/95 backdrop-blur">
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex h-16 items-center justify-between">
+            <div className="flex items-center gap-4">
+              <Link
+                to={isAuthenticated ? AppRoute.DASHBOARD : AppRoute.LANDING}
+                className="flex items-center gap-3 rounded-lg px-1 py-1 transition-colors hover:bg-slate-50"
+              >
+                <img src="/logo.png" alt="MedHelp logo" className="h-9 w-auto object-contain" />
+                <div className="leading-tight">
+                  <span className="block text-lg font-semibold tracking-tight text-slate-900">MedHelp</span>
+                  <span className="block text-[11px] uppercase tracking-[0.14em] text-slate-500">Clinical AI Assistant</span>
                 </div>
-              ) : (
-                <div className="flex space-x-4">
-                  <Link to={AppRoute.LOGIN} className="text-gray-500 hover:text-gray-900 px-3 py-2 rounded-md text-sm font-medium">Log in</Link>
-                  <Link to={AppRoute.REGISTER} className="bg-teal-600 text-white hover:bg-teal-700 px-3 py-2 rounded-md text-sm font-medium">Sign up</Link>
+              </Link>
+
+              {isAuthenticated && (
+                <div className="hidden items-center gap-2 md:flex">
+                  {navLinks.map((link) => {
+                    const isActive = location.pathname === link.path;
+                    return (
+                      <Link
+                        key={link.name}
+                        to={link.path}
+                        className={`inline-flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${
+                          isActive
+                            ? 'bg-[var(--mh-primary-soft)] text-[var(--mh-primary-deep)]'
+                            : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        }`}
+                      >
+                        <link.icon className="mr-2 h-4 w-4" />
+                        {link.name}
+                      </Link>
+                    );
+                  })}
                 </div>
               )}
             </div>
-            <div className="-mr-2 flex items-center sm:hidden">
+
+            <div className="hidden items-center md:flex">
+              {isAuthenticated ? (
+                <div className="flex items-center gap-3">
+                  <div className="rounded-full bg-[var(--mh-surface-soft)] px-3 py-1 text-sm text-slate-700">
+                    Hello, <strong>{user?.name}</strong>
+                  </div>
+                  <button
+                    onClick={handleLogout}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--mh-border)] text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
+                    title="Logout"
+                    aria-label="Logout"
+                  >
+                    <LogOut className="h-5 w-5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Link
+                    to={AppRoute.LOGIN}
+                    className="rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    to={AppRoute.REGISTER}
+                    className="rounded-lg bg-[var(--mh-primary)] px-3 py-2 text-sm font-medium text-white !text-white transition-colors hover:bg-[var(--mh-primary-deep)]"
+                  >
+                    Sign up
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            <div className="md:hidden">
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="inline-flex items-center justify-center p-2 rounded-md text-gray-400 hover:text-gray-500 hover:bg-gray-100 focus:outline-none"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--mh-border)] text-slate-600 transition-colors hover:bg-slate-100"
+                aria-label="Toggle navigation menu"
               >
-                {isMobileMenuOpen ? <X className="block h-6 w-6" /> : <Menu className="block h-6 w-6" />}
+                {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
             </div>
           </div>
         </div>
 
-        {/* Mobile Menu */}
         {isMobileMenuOpen && (
-          <div className="sm:hidden bg-white border-t border-gray-200">
-            <div className="pt-2 pb-3 space-y-1">
+          <div className="border-t border-[var(--mh-border)] bg-white md:hidden">
+            <div className="space-y-1 px-3 py-3">
               {isAuthenticated ? (
                 <>
-                  {navLinks.map((link) => (
-                    <Link
-                      key={link.name}
-                      to={link.path}
-                      onClick={() => setIsMobileMenuOpen(false)}
-                      className={`${location.pathname === link.path
-                        ? 'bg-teal-50 border-teal-500 text-teal-700'
-                        : 'border-transparent text-gray-500 hover:bg-gray-50 hover:border-gray-300 hover:text-gray-700'
-                        } block pl-3 pr-4 py-2 border-l-4 text-base font-medium`}
-                    >
-                      <div className="flex items-center">
-                        <link.icon className="w-5 h-5 mr-3" />
+                  {navLinks.map((link) => {
+                    const isActive = location.pathname === link.path;
+                    return (
+                      <Link
+                        key={link.name}
+                        to={link.path}
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className={`flex items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                          isActive
+                            ? 'bg-[var(--mh-primary-soft)] text-[var(--mh-primary-deep)]'
+                            : 'text-slate-700 hover:bg-slate-100'
+                        }`}
+                      >
+                        <link.icon className="mr-2 h-4 w-4" />
                         {link.name}
-                      </div>
-                    </Link>
-                  ))}
+                      </Link>
+                    );
+                  })}
                   <button
-                    onClick={() => { handleLogout(); setIsMobileMenuOpen(false); }}
-                    className="w-full text-left border-transparent text-gray-500 hover:bg-gray-50 hover:border-gray-300 hover:text-gray-700 block pl-3 pr-4 py-2 border-l-4 text-base font-medium"
+                    onClick={() => {
+                      handleLogout();
+                      setIsMobileMenuOpen(false);
+                    }}
+                    className="flex w-full items-center rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-red-50 hover:text-red-600"
                   >
-                    <div className="flex items-center">
-                      <LogOut className="w-5 h-5 mr-3" />
-                      Logout
-                    </div>
+                    <LogOut className="mr-2 h-4 w-4" />
+                    Logout
                   </button>
                 </>
               ) : (
                 <>
-                  <Link to={AppRoute.LOGIN} onClick={() => setIsMobileMenuOpen(false)} className="block pl-3 pr-4 py-2 border-l-4 border-transparent text-base font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-800">Log in</Link>
-                  <Link to={AppRoute.REGISTER} onClick={() => setIsMobileMenuOpen(false)} className="block pl-3 pr-4 py-2 border-l-4 border-transparent text-base font-medium text-teal-600 hover:bg-gray-50 hover:text-teal-800">Sign up</Link>
+                  <Link
+                    to={AppRoute.LOGIN}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="block rounded-lg px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100"
+                  >
+                    Log in
+                  </Link>
+                  <Link
+                    to={AppRoute.REGISTER}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="block rounded-lg bg-[var(--mh-primary)] px-3 py-2 text-center text-sm font-medium text-white !text-white transition-colors hover:bg-[var(--mh-primary-deep)]"
+                  >
+                    Sign up
+                  </Link>
                 </>
               )}
             </div>
@@ -121,28 +165,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         )}
       </header>
 
-      {/* Main Content */}
-      <main className="flex-grow">
-        {children}
-      </main>
+      <main className="flex-1">{children}</main>
 
-      {/* Footer */}
-      <footer className="bg-white border-t border-gray-200">
-        <div className="max-w-7xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
-          <div className="md:flex md:items-center md:justify-between">
-            <div className="flex justify-center space-x-6 md:order-2">
-              <a href="#" className="text-gray-400 hover:text-gray-500"><span className="sr-only">About</span>About</a>
-              <a href="#" className="text-gray-400 hover:text-gray-500"><span className="sr-only">Privacy</span>Privacy</a>
-              <a href="#" className="text-gray-400 hover:text-gray-500"><span className="sr-only">Terms</span>Terms</a>
-              <a href="#" className="text-gray-400 hover:text-gray-500"><span className="sr-only">Contact</span>Contact</a>
-            </div>
-            <div className="mt-8 md:mt-0 md:order-1">
-              <p className="text-center text-base text-gray-400">&copy; 2026 MedHelp AI. All rights reserved.</p>
-              <p className="text-center text-xs text-gray-300 mt-2">MedHelp is a demonstration tool and does not provide medical advice.</p>
-            </div>
+      {!isAuthRoute && (
+        <footer className="mt-10 border-t border-[var(--mh-border)] bg-white">
+          <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-4 px-4 py-6 text-sm text-slate-500 sm:flex-row sm:px-6 lg:px-8">
+            <p>&copy; 2026 MedHelp AI. All rights reserved.</p>
+            <p className="text-center text-xs text-slate-400 sm:text-right">
+              MedHelp is a demonstration tool and does not provide medical advice.
+            </p>
           </div>
-        </div>
-      </footer>
+        </footer>
+      )}
     </div>
   );
 };

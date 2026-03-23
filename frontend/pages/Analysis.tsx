@@ -269,79 +269,104 @@ export const Analysis: React.FC = () => {
 
       {/* UPLOAD STEP */}
       {step === 'upload' && (
-        <div className="max-w-xl mx-auto mt-12">
-          <Card className="p-8 text-center">
-            <div className="mx-auto flex items-center justify-center h-20 w-20 rounded-full bg-teal-100 mb-6">
-              <Upload className="h-10 w-10 text-teal-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-gray-900 mb-2">Upload Lung X-Ray</h2>
-            <p className="text-gray-500 mb-8">
-              Supported formats: PDF, JPEG, PNG. <br />
-              Maximum file size: 50MB.
-            </p>
+        <div className="mx-auto mt-8 max-w-4xl">
+          <Card className="overflow-hidden p-0">
+            <div className="grid grid-cols-1 lg:grid-cols-5">
+              <div className="border-b border-[var(--mh-border)] bg-[var(--mh-surface-soft)] p-6 lg:col-span-2 lg:border-b-0 lg:border-r">
+                <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--mh-primary-soft)]">
+                  <Upload className="h-6 w-6 text-[var(--mh-primary-deep)]" />
+                </div>
+                <h2 className="mt-4 text-2xl font-bold text-slate-900">Upload Lung X-Ray</h2>
+                <p className="mt-2 text-sm text-slate-600">
+                  Upload a report to start AI-based findings, recommendations, and guided Q&A.
+                </p>
 
-            <div className="mb-6">
-              <input
-                type="file"
-                id="file-upload"
-                className="hidden"
-                accept=".pdf,.jpg,.jpeg,.png"
-                onChange={handleFileChange}
-              />
-              <label
-                htmlFor="file-upload"
-                className="cursor-pointer inline-flex items-center px-6 py-3 border border-gray-300 shadow-sm text-base font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-teal-500"
-              >
-                Select File
-              </label>
-            </div>
-
-            {selectedFile && (
-              <div className="mb-6 p-4 bg-gray-50 rounded-lg text-left flex items-center">
-                <FileText className="h-8 w-8 text-gray-400 mr-3" />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-gray-900 truncate">{selectedFile.name}</p>
-                  <p className="text-xs text-gray-500">
-                    {(selectedFile.size / 1024 / 1024).toFixed(2)} MB
+                <div className="mt-6 space-y-3 text-sm text-slate-700">
+                  <p className="flex items-start gap-2">
+                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[var(--mh-primary)]"></span>
+                    Supported formats: PDF, JPEG, PNG
+                  </p>
+                  <p className="flex items-start gap-2">
+                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[var(--mh-primary)]"></span>
+                    Maximum file size: 50MB
+                  </p>
+                  <p className="flex items-start gap-2">
+                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-[var(--mh-primary)]"></span>
+                    File validation runs before upload starts
                   </p>
                 </div>
               </div>
-            )}
 
-            {/* File validation error toast */}
-            {fileError && (
-              <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-left flex items-start">
-                <AlertTriangle className="h-5 w-5 text-red-500 mr-3 mt-0.5 flex-shrink-0" />
-                <div className="flex-1">
-                  <p className="text-sm font-medium text-red-800">Invalid File</p>
-                  <p className="text-sm text-red-700">{fileError}</p>
-                </div>
-                <button
-                  onClick={() => setFileError(null)}
-                  className="text-red-500 hover:text-red-700 ml-2"
+              <div className="p-6 sm:p-8 lg:col-span-3">
+                <input
+                  type="file"
+                  id="file-upload"
+                  className="hidden"
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  onChange={handleFileChange}
+                />
+
+                <label
+                  htmlFor="file-upload"
+                  className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[var(--mh-border)] bg-white px-6 py-10 text-center transition-colors hover:border-[var(--mh-primary)] hover:bg-[var(--mh-surface-soft)]"
                 >
-                  ×
-                </button>
+                  <div className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-[var(--mh-primary-soft)]">
+                    <Upload className="h-7 w-7 text-[var(--mh-primary-deep)]" />
+                  </div>
+                  <h3 className="mt-4 text-lg font-semibold text-slate-900">Drag and drop is optional</h3>
+                  <p className="mt-1 text-sm text-slate-600">Click below to browse and select your X-ray report file.</p>
+                  <span className="mt-4 inline-flex rounded-lg border border-[var(--mh-border)] bg-white px-4 py-2 text-sm font-medium text-slate-700">
+                    Choose File
+                  </span>
+                </label>
+
+                {selectedFile && (
+                  <div className="mt-5 rounded-xl border border-[var(--mh-border)] bg-[var(--mh-surface-soft)] p-4 text-left">
+                    <div className="flex items-center gap-3">
+                      <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-white">
+                        <FileText className="h-5 w-5 text-[var(--mh-primary)]" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900">{selectedFile.name}</p>
+                        <p className="max-w-sm text-center text-xs text-slate-500">{(selectedFile.size / 1024 / 1024).toFixed(2)} MB</p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {fileError && (
+                  <div className="mt-4 flex items-start rounded-xl border border-red-200 bg-red-50 p-4 text-left">
+                    <AlertTriangle className="mr-3 mt-0.5 h-5 w-5 flex-shrink-0 text-red-500" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-red-800">Invalid File</p>
+                      <p className="text-sm text-red-700">{fileError}</p>
+                    </div>
+                    <button
+                      onClick={() => setFileError(null)}
+                      className="ml-2 text-red-500 transition-colors hover:text-red-700"
+                      aria-label="Dismiss file error"
+                    >
+                      ×
+                    </button>
+                  </div>
+                )}
+
+                {uploadError && (
+                  <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-left">
+                    <p className="text-sm text-red-700">{uploadError.message}</p>
+                  </div>
+                )}
+
+                <div className="mt-6 flex flex-col items-center gap-2">
+                  <Button onClick={handleUpload} disabled={!selectedFile} className="w-full py-3 text-base sm:w-auto sm:min-w-44">
+                    Start Analysis
+                  </Button>
+                  <p className="max-w-sm text-center text-xs text-slate-500">
+                    By uploading, you agree to our Terms of Service.
+                  </p>
+                </div>
               </div>
-            )}
-
-            {uploadError && (
-              <div className="mb-6 p-4 bg-red-50 rounded-lg text-left">
-                <p className="text-sm text-red-700">{uploadError.message}</p>
-              </div>
-            )}
-
-            <Button
-              onClick={handleUpload}
-              disabled={!selectedFile}
-              className="w-full py-3 text-lg"
-            >
-              Start Analysis
-            </Button>
-
-            <p className="mt-4 text-xs text-gray-400">
-              By uploading, you agree to our Terms of Service.
-            </p>
+            </div>
           </Card>
         </div>
       )}
@@ -681,6 +706,10 @@ export const Analysis: React.FC = () => {
                                   <div className="w-2 h-2 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
                                   <div className="w-2 h-2 bg-teal-400 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
                                 </div>
+                              ) : msg.role === 'user' ? (
+                                <p className="text-sm leading-relaxed text-white">
+                                  {msg.content}
+                                </p>
                               ) : (
                                 <div className="text-sm leading-relaxed">
                                   <FormattedText text={msg.content} />

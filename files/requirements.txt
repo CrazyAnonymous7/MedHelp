@@ -1,0 +1,26 @@
+# Flask Backend Requirements for Pneumonia Detection API
+
+# Web Framework
+Flask==3.0.0
+flask-cors==4.0.0
+Werkzeug==3.0.1
+
+# Deep Learning
+tensorflow==2.15.0
+# OR use tensorflow-cpu for CPU-only (smaller, faster install):
+# tensorflow-cpu==2.15.0
+
+# Image Processing
+Pillow==10.2.0
+numpy==1.26.3
+
+# Utilities
+python-dotenv==1.0.0
+
+# Production Server (optional)
+gunicorn==21.2.0
+waitress==3.0.0
+
+# Testing (optional)
+pytest==7.4.3
+requests==2.31.0

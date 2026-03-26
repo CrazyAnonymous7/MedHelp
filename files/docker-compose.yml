@@ -1,0 +1,43 @@
+version: '3.8'
+
+services:
+  api:
+    build: .
+    container_name: pneumonia-detection-api
+    ports:
+      - "5000:5000"
+    volumes:
+      # Mount model directory
+      - ./models:/app/models
+      # Mount uploads directory
+      - ./uploads:/app/uploads
+      # Mount logs directory
+      - ./logs:/app/logs
+    environment:
+      - FLASK_ENV=production
+      - MODEL_PATH=models/best_pneumonia_model.keras
+      - LOG_LEVEL=INFO
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Optional: Nginx reverse proxy
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: pneumonia-nginx
+  #   ports:
+  #     - "80:80"
+  #   volumes:
+  #     - ./nginx.conf:/etc/nginx/nginx.conf
+  #   depends_on:
+  #     - api
+  #   restart: unless-stopped
+
+volumes:
+  models:
+  uploads:
+  logs:

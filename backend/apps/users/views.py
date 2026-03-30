@@ -279,11 +279,13 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
         return create_success_response(serializer.data)
     
     def update(self, request, *args, **kwargs):
-        partial = kwargs.pop('partial', False)
         instance = self.get_object()
-        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        self.perform_update(serializer)
+        serializer.update(instance, serializer.validated_data)
+        
+        # Refresh from DB to get updated profile
+        instance.refresh_from_db()
         
         # Return full user data
         return create_success_response(

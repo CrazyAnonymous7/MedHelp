@@ -1,6 +1,7 @@
 """
 MedHelp Object-Level Permissions
 Ensures users can only access their own resources.
+Extended with role-based permissions for doctor support.
 """
 
 from rest_framework import permissions
@@ -59,6 +60,55 @@ class IsReportOwner(permissions.BasePermission):
     def has_object_permission(self, request, view, obj):
         # Report must belong to the requesting user
         return obj.user == request.user
+
+
+class IsReportOwnerOrAssignedDoctor(permissions.BasePermission):
+    """
+    Allow report owner (patient) OR assigned doctor to access the report.
+    """
+    
+    message = 'You do not have permission to access this medical report.'
+    
+    def has_permission(self, request, view):
+        return request.user and request.user.is_authenticated
+    
+    def has_object_permission(self, request, view, obj):
+        # Patient owns the report
+        if obj.user == request.user:
+            return True
+        # Doctor is assigned to this report
+        if hasattr(request.user, 'role') and request.user.role == 'doctor':
+            if obj.referred_doctor == request.user:
+                return True
+        return False
+
+
+class IsDoctor(permissions.BasePermission):
+    """Only allow authenticated doctors."""
+    
+    message = 'This action is restricted to doctors.'
+    
+    def has_permission(self, request, view):
+        return (
+            request.user
+            and request.user.is_authenticated
+            and hasattr(request.user, 'role')
+            and request.user.role == 'doctor'
+        )
+
+
+class IsPatient(permissions.BasePermission):
+    """Only allow authenticated patients."""
+    
+    message = 'This action is restricted to patients.'
+    
+    def has_permission(self, request, view):
+        return (
+            request.user
+            and request.user.is_authenticated
+            and hasattr(request.user, 'role')
+            and request.user.role == 'patient'
+        )
 
 
 class IsAnalysisOwner(permissions.BasePermission):

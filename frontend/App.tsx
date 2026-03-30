@@ -11,6 +11,7 @@ import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { Landing } from './pages/Landing';
 import { AuthPage } from './pages/Auth';
 import { Dashboard } from './pages/Dashboard';
+import { DoctorDashboard } from './pages/DoctorDashboard';
 import { Analysis } from './pages/Analysis';
 import { Profile } from './pages/Profile';
 import { WantBlood } from './pages/WantBlood';
@@ -46,9 +47,9 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   return <>{children}</>;
 };
 
-// Public Route - Redirect to dashboard if authenticated
+// Public Route - Redirect to role-based dashboard if authenticated
 const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, isDoctor } = useAuth();
 
   if (isLoading) {
     return (
@@ -59,7 +60,7 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
   }
 
   if (isAuthenticated) {
-    return <Navigate to={AppRoute.DASHBOARD} replace />;
+    return <Navigate to={isDoctor ? AppRoute.DOCTOR_DASHBOARD : AppRoute.DASHBOARD} replace />;
   }
 
   return <>{children}</>;
@@ -67,7 +68,8 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactNode }> = ({ children }) 
 
 // App Routes
 const AppRoutes = () => {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isDoctor } = useAuth();
+  const defaultDashboard = isDoctor ? AppRoute.DOCTOR_DASHBOARD : AppRoute.DASHBOARD;
 
   return (
     <Layout>
@@ -75,7 +77,7 @@ const AppRoutes = () => {
         {/* Public Routes */}
         <Route
           path={AppRoute.LANDING}
-          element={isAuthenticated ? <Navigate to={AppRoute.DASHBOARD} /> : <Landing />}
+          element={isAuthenticated ? <Navigate to={defaultDashboard} /> : <Landing />}
         />
         <Route
           path={AppRoute.LOGIN}
@@ -120,6 +122,15 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute>
               <Profile />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path={AppRoute.DOCTOR_DASHBOARD}
+          element={
+            <ProtectedRoute>
+              <DoctorDashboard />
             </ProtectedRoute>
           }
         />

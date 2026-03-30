@@ -53,7 +53,7 @@ export const Landing: React.FC = () => {
   return (
     <div className="relative overflow-hidden">
       <section className="border-b border-[var(--mh-border)] bg-[#f6f8f5]">
-        <div className="mx-auto grid w-full max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-8 lg:py-20">
+        <div className="mx-auto grid w-[90%]  gap-10 px-4 py-14 sm:px-6 lg:grid-cols-2 lg:items-center lg:gap-12 lg:px-8 lg:py-20">
           <div>
             <span className="inline-flex items-center rounded-full bg-[var(--mh-primary-soft)] px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--mh-primary-deep)]">
               Trusted Digital Health Assistant

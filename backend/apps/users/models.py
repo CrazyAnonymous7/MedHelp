@@ -4,9 +4,15 @@ Custom user model with email-based authentication.
 """
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+
+
+class UserRole(models.TextChoices):
+    PATIENT = 'patient', _('Patient')
+    DOCTOR = 'doctor', _('Doctor')
 
 
 class UserManager(BaseUserManager):
@@ -22,6 +28,7 @@ class UserManager(BaseUserManager):
             raise ValueError(_('The Email field must be set'))
         
         email = self.normalize_email(email)
+        extra_fields.setdefault('role', UserRole.PATIENT)
         user = self.model(email=email, **extra_fields)
         user.set_password(password)
         user.save(using=self._db)
@@ -64,6 +71,15 @@ class User(AbstractBaseUser, PermissionsMixin):
         max_length=255,
         blank=True,
         help_text=_('User\'s full name.')
+    )
+    
+    role = models.CharField(
+        _('role'),
+        max_length=10,
+        choices=UserRole.choices,
+        default=UserRole.PATIENT,
+        db_index=True,
+        help_text=_('User role: patient or doctor.')
     )
     
     # Status fields
@@ -130,6 +146,7 @@ class User(AbstractBaseUser, PermissionsMixin):
             models.Index(fields=['email']),
             models.Index(fields=['tenant_id']),
             models.Index(fields=['is_active', 'is_verified']),
+            models.Index(fields=['role']),
         ]
     
     def __str__(self):
@@ -149,6 +166,14 @@ class User(AbstractBaseUser, PermissionsMixin):
     def is_email_verified(self):
         """Alias for is_verified for clarity."""
         return self.is_verified
+    
+    @property
+    def is_doctor(self):
+        return self.role == UserRole.DOCTOR
+    
+    @property
+    def is_patient(self):
+        return self.role == UserRole.PATIENT
 
 
 class UserProfile(models.Model):
@@ -163,6 +188,33 @@ class UserProfile(models.Model):
         User,
         on_delete=models.CASCADE,
         related_name='profile'
+    )
+    
+    # Location fields
+    address = models.CharField(
+        _('address'),
+        max_length=500,
+        blank=True,
+        default='',
+        help_text=_('Human-readable address.')
+    )
+    latitude = models.DecimalField(
+        _('latitude'),
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(-90), MaxValueValidator(90)],
+        help_text=_('Latitude (-90 to 90).')
+    )
+    longitude = models.DecimalField(
+        _('longitude'),
+        max_digits=10,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(-180), MaxValueValidator(180)],
+        help_text=_('Longitude (-180 to 180).')
     )
     
     # Preferences

@@ -27,6 +27,7 @@ class UserAdmin(BaseUserAdmin):
     list_display = [
         'email',
         'name',
+        'role',
         'is_active',
         'is_verified',
         'is_staff',
@@ -34,6 +35,7 @@ class UserAdmin(BaseUserAdmin):
     ]
     
     list_filter = [
+        'role',
         'is_active',
         'is_verified',
         'is_staff',
@@ -46,7 +48,7 @@ class UserAdmin(BaseUserAdmin):
     
     fieldsets = (
         (None, {'fields': ('email', 'password')}),
-        (_('Personal info'), {'fields': ('name',)}),
+        (_('Personal info'), {'fields': ('name', 'role')}),
         (_('Permissions'), {
             'fields': ('is_active', 'is_verified', 'is_staff', 'is_superuser', 'groups', 'user_permissions'),
         }),
@@ -57,7 +59,7 @@ class UserAdmin(BaseUserAdmin):
     add_fieldsets = (
         (None, {
             'classes': ('wide',),
-            'fields': ('email', 'password1', 'password2', 'name', 'is_active', 'is_staff'),
+            'fields': ('email', 'password1', 'password2', 'name', 'role', 'is_active', 'is_staff'),
         }),
     )
     
@@ -72,6 +74,7 @@ class UserProfileAdmin(admin.ModelAdmin):
     
     list_display = [
         'user',
+        'address',
         'notifications_enabled',
         'reports_uploaded',
         'analyses_generated',
@@ -80,5 +83,5 @@ class UserProfileAdmin(admin.ModelAdmin):
     ]
     
     list_filter = ['notifications_enabled', 'created_at']
-    search_fields = ['user__email', 'user__name']
+    search_fields = ['user__email', 'user__name', 'address']
     readonly_fields = ['created_at', 'updated_at']

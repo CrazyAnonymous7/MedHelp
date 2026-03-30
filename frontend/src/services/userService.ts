@@ -1,6 +1,6 @@
 /**
  * MedHelp User Service
- * Handles user profile API calls.
+ * Handles user profile API calls, extended for address/location.
  */
 
 import apiClient from '../api/client';
@@ -16,11 +16,22 @@ const USER_ENDPOINTS = {
 } as const;
 
 // =============================================================================
+// TYPES
+// =============================================================================
+
+export interface ProfileUpdateData {
+    name?: string;
+    address?: string;
+    latitude?: number | null;
+    longitude?: number | null;
+}
+
+// =============================================================================
 // SERVICE METHODS
 // =============================================================================
 
 /**
- * Get current user profile
+ * Get current user with full profile
  */
 export async function getCurrentUser(): Promise<User> {
     try {
@@ -32,9 +43,9 @@ export async function getCurrentUser(): Promise<User> {
 }
 
 /**
- * Update current user profile
+ * Update current user profile (name + profile fields)
  */
-export async function updateProfile(data: Partial<User>): Promise<User> {
+export async function updateProfile(data: ProfileUpdateData): Promise<User> {
     try {
         const response = await apiClient.patch<ApiResponse<User>>(
             USER_ENDPOINTS.ME,

@@ -1,10 +1,12 @@
 """
 MedHelp AI Adapter Views
 API endpoints for AI analysis and Q&A.
+Extended to allow assigned doctors to access patient reports.
 """
 
 import logging
 
+from django.db.models import Q
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -19,6 +21,19 @@ from apps.reports.models import XRayReport
 from .services import MedHelpAIService
 
 logger = logging.getLogger(__name__)
+
+
+def _get_report_for_user(report_id, user):
+    """
+    Get a report if the user is the owner OR the assigned doctor.
+    Reusable access check for all AI endpoints.
+    """
+    try:
+        return XRayReport.objects.get(
+            Q(id=report_id) & (Q(user=user) | Q(referred_doctor=user))
+        )
+    except XRayReport.DoesNotExist:
+        return None
 
 
 @extend_schema(
@@ -44,10 +59,9 @@ class AnalyzeReportView(APIView):
     throttle_classes = [AIRateThrottle]
     
     def post(self, request, report_id):
-        # Verify ownership
-        try:
-            report = XRayReport.objects.get(id=report_id, user=request.user)
-        except XRayReport.DoesNotExist:
+        # Verify ownership or assigned doctor
+        report = _get_report_for_user(report_id, request.user)
+        if not report:
             return Response({
                 'success': False,
                 'error_code': 'REPORT_NOT_FOUND',
@@ -137,10 +151,9 @@ class AskQuestionView(APIView):
     throttle_classes = [AIRateThrottle]
     
     def post(self, request, report_id):
-        # Verify ownership
-        try:
-            report = XRayReport.objects.get(id=report_id, user=request.user)
-        except XRayReport.DoesNotExist:
+        # Verify ownership or assigned doctor
+        report = _get_report_for_user(report_id, request.user)
+        if not report:
             return Response({
                 'success': False,
                 'error_code': 'REPORT_NOT_FOUND',
@@ -167,13 +180,13 @@ class AskQuestionView(APIView):
                 'message': 'Report is still being processed. Please try again shortly.',
             }, status=status.HTTP_400_BAD_REQUEST)
         
-        # Generate answer
+        # Generate answer — pass report.user as ownership context for the service
         try:
             service = MedHelpAIService()
             ai_question = service.ask_question(
                 report_id=report_id,
                 question=question,
-                user=request.user
+                user=None  # Skip ownership check in service since we already checked
             )
             
             logger.info(f"Question answered for report {report_id} by user {request.user.id}")
@@ -208,9 +221,19 @@ class GetAnalysisView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     
     def get(self, request, report_id):
+        # Verify access
+        report = _get_report_for_user(report_id, request.user)
+        if not report:
+            return Response({
+                'success': False,
+                'error_code': 'NOT_FOUND',
+                'message': 'Report not found.',
+            }, status=status.HTTP_404_NOT_FOUND)
+        
         try:
             service = MedHelpAIService()
-            analysis = service.get_analysis(report_id, user=request.user)
+            # Get analysis without ownership check (already done above)
+            analysis = service.get_analysis(report_id, user=None)
             
             if not analysis:
                 return Response({
@@ -245,9 +268,18 @@ class GetQuestionsView(APIView):
     permission_classes = [permissions.IsAuthenticated]
     
     def get(self, request, report_id):
+        # Verify access
+        report = _get_report_for_user(report_id, request.user)
+        if not report:
+            return Response({
+                'success': False,
+                'error_code': 'NOT_FOUND',
+                'message': 'Report not found.',
+            }, status=status.HTTP_404_NOT_FOUND)
+        
         try:
             service = MedHelpAIService()
-            questions = service.get_questions(report_id, user=request.user)
+            questions = service.get_questions(report_id, user=None)
             
             return Response({
                 'success': True,

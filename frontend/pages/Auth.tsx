@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../src/context/AuthContext';
 import { Button, Input, Card } from '../components/ui/UIComponents';
 import { AppRoute } from '../src/types';
+import type { UserRoleType } from '../src/types';
 import { isValidationError } from '../src/api/errors';
 import type { ApiError } from '../src/api/errors';
 
@@ -21,6 +22,7 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [role, setRole] = useState<UserRoleType>('patient');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,9 +50,10 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
           password,
           password_confirm: confirmPassword,
           name: name || undefined,
+          role,
         });
       }
-      navigate(AppRoute.DASHBOARD);
+      navigate(role === 'doctor' ? AppRoute.DOCTOR_DASHBOARD : AppRoute.DASHBOARD);
     } catch (err: unknown) {
       const apiError = err as ApiError;
 
@@ -105,6 +108,36 @@ export const AuthPage: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
                     placeholder="Optional"
                   />
                   {fieldErrors.name && <p className="mt-1 text-sm text-red-600">{fieldErrors.name}</p>}
+                </div>
+              )}
+
+              {mode === 'register' && (
+                <div>
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">I am a</label>
+                  <div className="flex gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setRole('patient')}
+                      className={`flex-1 rounded-xl border-2 px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                        role === 'patient'
+                          ? 'border-[var(--mh-primary)] bg-[var(--mh-primary-soft)] text-[var(--mh-primary-deep)]'
+                          : 'border-[var(--mh-border)] bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      🩺 Patient
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRole('doctor')}
+                      className={`flex-1 rounded-xl border-2 px-4 py-2.5 text-sm font-medium transition-all duration-200 ${
+                        role === 'doctor'
+                          ? 'border-[var(--mh-primary)] bg-[var(--mh-primary-soft)] text-[var(--mh-primary-deep)]'
+                          : 'border-[var(--mh-border)] bg-white text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      👨‍⚕️ Doctor
+                    </button>
+                  </div>
                 </div>
               )}
 

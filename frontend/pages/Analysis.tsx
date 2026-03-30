@@ -8,12 +8,14 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { Button, Card, Badge } from '../components/ui/UIComponents';
 import {
   Upload, FileText, MessageSquare, Download, AlertTriangle,
-  Send, Activity, Loader, ArrowLeft, RefreshCw
+  Send, Activity, Loader, ArrowLeft, RefreshCw, Stethoscope, CheckCircle, UserPlus
 } from 'lucide-react';
 import { useReportUpload } from '../src/hooks/useReport';
 import { useAnalysis, useQA } from '../src/hooks/useAI';
+import { useAuth } from '../src/context/AuthContext';
 import reportService from '../src/services/reportService';
-import type { XRayReport, AIAnalysis, ChatMessage } from '../src/types';
+import doctorService from '../src/services/doctorService';
+import type { XRayReport, AIAnalysis, ChatMessage, DoctorFeedback } from '../src/types';
 
 // Helper component to format text with basic markdown (bold, lists, etc.)
 const FormattedText: React.FC<{ text: string }> = ({ text }) => {
@@ -71,6 +73,7 @@ const parseBold = (text: string) => {
 export const Analysis: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { isDoctor } = useAuth();
   const reportIdFromUrl = searchParams.get('id');
 
   // Upload flow state
@@ -119,6 +122,21 @@ export const Analysis: React.FC = () => {
 
   const [downloadError, setDownloadError] = useState<string | null>(null);
 
+  // Doctor feedback state
+  const [feedbacks, setFeedbacks] = useState<DoctorFeedback[]>([]);
+  const [feedbackText, setFeedbackText] = useState('');
+  const [feedbackSaving, setFeedbackSaving] = useState(false);
+  const [feedbackSuccess, setFeedbackSuccess] = useState(false);
+  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+
+  // Referral state
+  const [referEmail, setReferEmail] = useState('');
+  const [referSaving, setReferSaving] = useState(false);
+  const [referSuccess, setReferSuccess] = useState<string | null>(null);
+  const [referError, setReferError] = useState<string | null>(null);
+  const [showReferForm, setShowReferForm] = useState(false);
+
   // Convert ChatMessage to display format
   const displayMessages: ChatMessage[] = messages.map(m => ({
     ...m,
@@ -158,6 +176,25 @@ export const Analysis: React.FC = () => {
       }
     }
   }, [uploadedReport, previewUrl]);
+
+  // Load doctor feedback when we have a report
+  useEffect(() => {
+    if (currentReport?.id) {
+      setFeedbackLoading(true);
+      doctorService.getReportFeedback(currentReport.id)
+        .then(data => {
+          setFeedbacks(data);
+          // If doctor, pre-fill their existing feedback
+          if (isDoctor && data.length > 0) {
+            setFeedbackText(data[0].feedback_text);
+          }
+        })
+        .catch(() => {
+          // Silently fail - feedback is optional
+        })
+        .finally(() => setFeedbackLoading(false));
+    }
+  }, [currentReport?.id, isDoctor]);
 
   // Supported file types
   const SUPPORTED_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
@@ -247,6 +284,50 @@ export const Analysis: React.FC = () => {
     navigate('/analysis');
   };
 
+  const handleSaveFeedback = async () => {
+    if (!currentReport || !feedbackText.trim()) return;
+    setFeedbackSaving(true);
+    setFeedbackError(null);
+    setFeedbackSuccess(false);
+    try {
+      const saved = await doctorService.submitFeedback(currentReport.id, feedbackText.trim());
+      setFeedbacks([saved]);
+      setFeedbackSuccess(true);
+      setTimeout(() => setFeedbackSuccess(false), 3000);
+    } catch (err: any) {
+      setFeedbackError(err.message || 'Failed to save feedback');
+    } finally {
+      setFeedbackSaving(false);
+    }
+  };
+
+  const handleReferToDoctor = async () => {
+    if (!currentReport || !referEmail.trim()) return;
+    setReferSaving(true);
+    setReferError(null);
+    setReferSuccess(null);
+    try {
+      await doctorService.referToDoctor(currentReport.id, referEmail.trim());
+      setReferSuccess(`Report referred to ${referEmail.trim()} successfully!`);
+      setReferEmail('');
+      setShowReferForm(false);
+      // Reload report to get updated referred_doctor
+      const updated = await reportService.getReport(currentReport.id);
+      setCurrentReport(updated);
+    } catch (err: any) {
+      // Extract field-level error (e.g. "No doctor found with this email.")
+      let errorMsg = 'Failed to refer report. Make sure the email belongs to a registered doctor.';
+      if (err.fieldErrors && err.fieldErrors.length > 0) {
+        errorMsg = err.fieldErrors[0].message;
+      } else if (err.message && err.message !== 'Invalid request. Please check your input.') {
+        errorMsg = err.message;
+      }
+      setReferError(errorMsg);
+    } finally {
+      setReferSaving(false);
+    }
+  };
+
   // Scroll to bottom of chat
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -265,7 +346,7 @@ export const Analysis: React.FC = () => {
   const step = getStep();
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 lg:h-[calc(100vh-64px)]">
+    <div className="max-w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 lg:h-[calc(100vh-64px)]">
 
       {/* UPLOAD STEP */}
       {step === 'upload' && (
@@ -413,10 +494,10 @@ export const Analysis: React.FC = () => {
 
       {/* RESULT STEP */}
       {step === 'result' && currentReport && (
-        <div className="flex flex-col lg:flex-row gap-6 lg:h-full lg:overflow-hidden">
+        <div className="flex flex-col lg:flex-row gap-6 lg:h-full">
 
           {/* Left Column: Image/File Viewer */}
-          <div className="lg:w-1/2 flex flex-col">
+          <div className="lg:w-1/2 flex flex-col lg:overflow-y-auto">
             <div className="flex items-center mb-4">
               <button
                 onClick={handleNewUpload}
@@ -518,6 +599,145 @@ export const Analysis: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {/* Doctor Feedback Section */}
+            {(feedbacks.length > 0 || isDoctor) && (
+              <div className="mt-4 bg-white p-4 rounded-lg shadow-sm">
+                <h3 className="flex items-center text-sm font-semibold text-slate-700 mb-3">
+                  <Stethoscope className="mr-1.5 h-4 w-4 text-blue-600" />
+                  Doctor Feedback
+                </h3>
+
+                {feedbackLoading ? (
+                  <div className="flex items-center justify-center py-4">
+                    <Loader className="h-5 w-5 animate-spin text-slate-400" />
+                  </div>
+                ) : isDoctor ? (
+                  /* Doctor's editable view */
+                  <div className="space-y-3">
+                    <textarea
+                      className="w-full rounded-xl border border-[var(--mh-border)] bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-colors"
+                      rows={4}
+                      placeholder="Write your medical feedback for this report..."
+                      value={feedbackText}
+                      onChange={(e) => setFeedbackText(e.target.value)}
+                    />
+                    {feedbackError && (
+                      <p className="text-sm text-red-600">{feedbackError}</p>
+                    )}
+                    {feedbackSuccess && (
+                      <p className="flex items-center text-sm text-emerald-600">
+                        <CheckCircle className="mr-1 h-4 w-4" /> Feedback saved successfully.
+                      </p>
+                    )}
+                    <div className="flex justify-end">
+                      <Button
+                        onClick={handleSaveFeedback}
+                        disabled={feedbackSaving || !feedbackText.trim()}
+                        className="text-sm"
+                      >
+                        {feedbackSaving ? (
+                          <><Loader className="h-4 w-4 animate-spin mr-1" /> Saving...</>
+                        ) : (
+                          <>{feedbacks.length > 0 ? 'Update Feedback' : 'Submit Feedback'}</>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  /* Patient's read-only view */
+                  feedbacks.length > 0 ? (
+                    <div className="space-y-3">
+                      {feedbacks.map((fb) => (
+                        <div key={fb.id} className="rounded-xl border border-blue-100 bg-blue-50 p-4">
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-sm font-semibold text-blue-800">
+                              Dr. {fb.doctor_name || fb.doctor_email}
+                            </p>
+                            <p className="text-xs text-blue-600">
+                              {new Date(fb.updated_at).toLocaleDateString()}
+                            </p>
+                          </div>
+                          <p className="text-sm text-slate-700 whitespace-pre-wrap">{fb.feedback_text}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null
+                )}
+              </div>
+            )}
+
+            {/* Refer to Doctor Section — Patient Only */}
+            {!isDoctor && currentReport && (
+              <div className="mt-4 bg-white p-4 rounded-lg shadow-sm">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="flex items-center text-sm font-semibold text-slate-700">
+                    <UserPlus className="mr-1.5 h-4 w-4 text-[var(--mh-primary)]" />
+                    Refer to Doctor
+                  </h3>
+                  {currentReport.referred_doctor_info && (
+                    <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
+                      Referred to Dr. {currentReport.referred_doctor_info.name || currentReport.referred_doctor_info.email}
+                    </span>
+                  )}
+                </div>
+
+                {referSuccess && (
+                  <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="flex items-center text-sm text-emerald-700">
+                      <CheckCircle className="mr-1.5 h-4 w-4" /> {referSuccess}
+                    </p>
+                  </div>
+                )}
+
+                {!showReferForm ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => setShowReferForm(true)}
+                    className="text-sm"
+                  >
+                    <UserPlus className="h-4 w-4 mr-1.5" />
+                    {currentReport.referred_doctor_info ? 'Change Doctor' : 'Refer to a Doctor'}
+                  </Button>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-xs text-slate-500">
+                      Enter the registered email of your doctor to share this report with them.
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        type="email"
+                        placeholder="doctor@example.com"
+                        value={referEmail}
+                        onChange={(e) => setReferEmail(e.target.value)}
+                        className="flex-1 rounded-xl border border-[var(--mh-border)] bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[var(--mh-primary-soft)] focus:border-[var(--mh-primary)] transition-colors"
+                      />
+                      <Button
+                        onClick={handleReferToDoctor}
+                        disabled={referSaving || !referEmail.trim()}
+                        className="text-sm"
+                      >
+                        {referSaving ? (
+                          <><Loader className="h-4 w-4 animate-spin mr-1" /> Sending...</>
+                        ) : (
+                          'Refer'
+                        )}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => { setShowReferForm(false); setReferError(null); }}
+                        className="text-sm"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                    {referError && (
+                      <p className="text-sm text-red-600">{referError}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Right Column: Findings & Chat */}

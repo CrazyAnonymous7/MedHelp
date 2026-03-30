@@ -1,6 +1,7 @@
 /**
  * MedHelp Auth Context
  * Production-grade authentication with JWT, token refresh, and session persistence.
+ * Extended with role-based auth (patient/doctor).
  */
 
 import React, {
@@ -21,7 +22,7 @@ import {
 } from '../api/client';
 import authService from '../services/authService';
 import userService from '../services/userService';
-import type { User, LoginRequest, RegisterRequest } from '../types';
+import type { User, LoginRequest, RegisterRequest, UserRoleType } from '../types';
 import { ApiError, ErrorCode } from '../api/errors';
 
 // =============================================================================
@@ -33,6 +34,7 @@ interface JwtPayload {
     email: string;
     name: string;
     is_verified: boolean;
+    role: UserRoleType;
     exp: number;
     iat: number;
 }
@@ -51,6 +53,8 @@ interface AuthContextType extends AuthState {
     refreshAuth: () => Promise<boolean>;
     clearError: () => void;
     updateUser: (user: Partial<User>) => void;
+    isDoctor: boolean;
+    isPatient: boolean;
 }
 
 // =============================================================================
@@ -74,6 +78,7 @@ function decodeToken(token: string): User | null {
             email: decoded.email,
             name: decoded.name,
             is_verified: decoded.is_verified,
+            role: decoded.role || 'patient',
         };
     } catch {
         return null;
@@ -288,6 +293,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         }));
     }, []);
 
+    const isDoctor = state.user?.role === 'doctor';
+    const isPatient = state.user?.role === 'patient' || (state.user !== null && !state.user.role);
+
     // -------------------------------------------------------------------------
     // CONTEXT VALUE
     // -------------------------------------------------------------------------
@@ -300,7 +308,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         refreshAuth,
         clearError,
         updateUser,
-    }), [state, login, register, logout, refreshAuth, clearError, updateUser]);
+        isDoctor,
+        isPatient,
+    }), [state, login, register, logout, refreshAuth, clearError, updateUser, isDoctor, isPatient]);
 
     return (
         <AuthContext.Provider value={value}>

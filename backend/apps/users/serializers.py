@@ -8,7 +8,7 @@ from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from .models import UserProfile
+from .models import UserProfile, UserRole
 
 User = get_user_model()
 
@@ -35,10 +35,15 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         required=True,
         style={'input_type': 'password'}
     )
+    role = serializers.ChoiceField(
+        choices=UserRole.choices,
+        default=UserRole.PATIENT,
+        required=False,
+    )
     
     class Meta:
         model = User
-        fields = ['email', 'name', 'password', 'password_confirm']
+        fields = ['email', 'name', 'password', 'password_confirm', 'role']
         extra_kwargs = {
             'email': {'required': True},
             'name': {'required': False},
@@ -65,11 +70,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         """Create user with hashed password."""
         validated_data.pop('password_confirm')
         password = validated_data.pop('password')
+        role = validated_data.pop('role', UserRole.PATIENT)
         
         user = User.objects.create_user(
             email=validated_data['email'],
             password=password,
-            name=validated_data.get('name', '')
+            name=validated_data.get('name', ''),
+            role=role,
         )
         
         # Create user profile
@@ -91,6 +98,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         token['email'] = user.email
         token['name'] = user.get_full_name()
         token['is_verified'] = user.is_verified
+        token['role'] = user.role
         
         return token
     
@@ -103,6 +111,7 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
             'email': self.user.email,
             'name': self.user.get_full_name(),
             'is_verified': self.user.is_verified,
+            'role': self.user.role,
         }
         
         return data
@@ -163,6 +172,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
         model = UserProfile
         fields = [
             'notifications_enabled',
+            'address',
+            'latitude',
+            'longitude',
             'reports_uploaded',
             'analyses_generated',
             'questions_asked',
@@ -176,6 +188,16 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+    
+    def validate_latitude(self, value):
+        if value is not None and (value < -90 or value > 90):
+            raise serializers.ValidationError("Latitude must be between -90 and 90.")
+        return value
+    
+    def validate_longitude(self, value):
+        if value is not None and (value < -180 or value > 180):
+            raise serializers.ValidationError("Longitude must be between -180 and 180.")
+        return value
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -191,6 +213,7 @@ class UserSerializer(serializers.ModelSerializer):
             'id',
             'email',
             'name',
+            'role',
             'is_active',
             'is_verified',
             'date_joined',
@@ -204,24 +227,57 @@ class UserSerializer(serializers.ModelSerializer):
             'is_verified',
             'date_joined',
             'last_login',
+            'role',
         ]
 
 
-class UserUpdateSerializer(serializers.ModelSerializer):
+class UserUpdateSerializer(serializers.Serializer):
     """
     Serializer for user profile updates.
     
-    Only allows updating non-sensitive fields.
+    Handles both User fields (name) and UserProfile fields (address, lat, lng).
     """
     
-    class Meta:
-        model = User
-        fields = ['name']
+    name = serializers.CharField(required=False, allow_blank=True)
+    address = serializers.CharField(required=False, allow_blank=True)
+    latitude = serializers.DecimalField(
+        required=False, allow_null=True,
+        max_digits=9, decimal_places=6,
+    )
+    longitude = serializers.DecimalField(
+        required=False, allow_null=True,
+        max_digits=10, decimal_places=6,
+    )
+    
+    def validate_latitude(self, value):
+        if value is not None and (value < -90 or value > 90):
+            raise serializers.ValidationError("Latitude must be between -90 and 90.")
+        return value
+    
+    def validate_longitude(self, value):
+        if value is not None and (value < -180 or value > 180):
+            raise serializers.ValidationError("Longitude must be between -180 and 180.")
+        return value
     
     def update(self, instance, validated_data):
-        """Update user instance."""
-        instance.name = validated_data.get('name', instance.name)
-        instance.save(update_fields=['name', 'updated_at'])
+        """Update user and profile fields."""
+        # Update User fields
+        if 'name' in validated_data:
+            instance.name = validated_data['name']
+            instance.save(update_fields=['name', 'updated_at'])
+        
+        # Update UserProfile fields
+        profile_fields = {}
+        for field in ('address', 'latitude', 'longitude'):
+            if field in validated_data:
+                profile_fields[field] = validated_data[field]
+        
+        if profile_fields:
+            profile, _ = UserProfile.objects.get_or_create(user=instance)
+            for key, val in profile_fields.items():
+                setattr(profile, key, val)
+            profile.save()
+        
         return instance
 
 
@@ -238,6 +294,7 @@ class UserDetailSerializer(serializers.ModelSerializer):
             'id',
             'email',
             'name',
+            'role',
             'is_active',
             'is_verified',
             'date_joined',

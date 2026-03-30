@@ -1,10 +1,12 @@
 """
 MedHelp Report Views
 API endpoints for X-ray report management.
+Extended with doctor case access, feedback, and referral.
 """
 
 import logging
 
+from django.db.models import Q
 from django.http import FileResponse
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
@@ -17,15 +19,23 @@ from apps.core.exceptions import (
     InvalidReportError,
     create_success_response,
 )
-from apps.core.permissions import IsReportOwner, ReportOwnershipMixin
+from apps.core.permissions import (
+    IsReportOwner,
+    IsReportOwnerOrAssignedDoctor,
+    IsDoctor,
+    ReportOwnershipMixin,
+)
 from apps.core.throttling import UploadRateThrottle, ReportDownloadThrottle
 
-from .models import XRayReport
+from .models import XRayReport, DoctorFeedback
 from .serializers import (
     ReportUploadSerializer,
     ReportListSerializer,
     ReportDetailSerializer,
     ReportDownloadSerializer,
+    DoctorFeedbackSerializer,
+    DoctorFeedbackCreateSerializer,
+    ReferReportSerializer,
 )
 from .services import ReportProcessingService
 from .pdf_generator import MedicalReportGenerator
@@ -127,7 +137,7 @@ class ReportListView(ReportOwnershipMixin, generics.ListAPIView):
         """Filter to user's reports only."""
         return XRayReport.objects.filter(
             user=self.request.user
-        ).select_related('analysis').prefetch_related('questions')
+        ).select_related('analysis', 'referred_doctor').prefetch_related('questions', 'doctor_feedbacks')
     
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
@@ -152,18 +162,20 @@ class ReportDetailView(generics.RetrieveAPIView):
     GET /api/reports/{id}
     
     Returns full report details including analysis and questions.
+    Accessible by report owner (patient) or assigned doctor.
     """
     
     serializer_class = ReportDetailSerializer
-    permission_classes = [permissions.IsAuthenticated, IsReportOwner]
+    permission_classes = [permissions.IsAuthenticated, IsReportOwnerOrAssignedDoctor]
     queryset = XRayReport.objects.all()
     lookup_field = 'id'
     
     def get_queryset(self):
-        """Ensure user can only access their own reports."""
+        """Allow both owner and assigned doctor to access."""
+        user = self.request.user
         return XRayReport.objects.filter(
-            user=self.request.user
-        ).select_related('analysis').prefetch_related('questions')
+            Q(user=user) | Q(referred_doctor=user)
+        ).select_related('analysis', 'referred_doctor').prefetch_related('questions', 'doctor_feedbacks')
     
     def retrieve(self, request, *args, **kwargs):
         try:
@@ -202,15 +214,17 @@ class ReportDownloadView(APIView):
     - Mandatory disclaimer
     """
     
-    permission_classes = [permissions.IsAuthenticated, IsReportOwner]
+    permission_classes = [permissions.IsAuthenticated, IsReportOwnerOrAssignedDoctor]
     throttle_classes = [ReportDownloadThrottle]
     
     def get(self, request, id):
-        # Get report
+        # Get report - allow owner or assigned doctor
         try:
             report = XRayReport.objects.select_related(
                 'analysis', 'user'
-            ).get(id=id, user=request.user)
+            ).prefetch_related(
+                'doctor_feedbacks__doctor'
+            ).get(Q(id=id) & (Q(user=request.user) | Q(referred_doctor=request.user)))
         except XRayReport.DoesNotExist:
             raise ReportNotFoundError()
         
@@ -314,7 +328,9 @@ class ReportStatusView(APIView):
     
     def get(self, request, id):
         try:
-            report = XRayReport.objects.get(id=id, user=request.user)
+            report = XRayReport.objects.get(
+                Q(id=id) & (Q(user=request.user) | Q(referred_doctor=request.user))
+            )
         except XRayReport.DoesNotExist:
             raise ReportNotFoundError()
         
@@ -325,3 +341,148 @@ class ReportStatusView(APIView):
             'has_analysis': report.has_analysis,
             'error': report.processing_error if report.ai_status == 'failed' else None,
         })
+
+
+# =============================================================================
+# DOCTOR-SPECIFIC VIEWS
+# =============================================================================
+
+@extend_schema(
+    summary="List doctor's assigned cases",
+    description="Get all reports assigned/referred to this doctor.",
+    tags=['Doctor'],
+    responses={200: ReportListSerializer(many=True)}
+)
+class DoctorCaseListView(generics.ListAPIView):
+    """
+    Doctor's assigned cases endpoint.
+    
+    GET /api/reports/doctor/cases/
+    """
+    
+    serializer_class = ReportListSerializer
+    permission_classes = [permissions.IsAuthenticated, IsDoctor]
+    
+    def get_queryset(self):
+        return XRayReport.objects.filter(
+            referred_doctor=self.request.user
+        ).select_related('analysis', 'user', 'referred_doctor').prefetch_related('questions', 'doctor_feedbacks')
+    
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        return Response({
+            'success': True,
+            'data': response.data,
+        })
+
+
+@extend_schema(
+    summary="Get feedback for a report",
+    description="Retrieve all doctor feedback for a specific report.",
+    tags=['Doctor'],
+    responses={200: DoctorFeedbackSerializer(many=True)}
+)
+class ReportFeedbackListView(APIView):
+    """
+    GET /api/reports/{id}/feedback/
+    
+    Accessible by report owner (patient) or assigned doctor.
+    """
+    
+    permission_classes = [permissions.IsAuthenticated]
+    
+    def get(self, request, id):
+        try:
+            report = XRayReport.objects.get(
+                Q(id=id) & (Q(user=request.user) | Q(referred_doctor=request.user))
+            )
+        except XRayReport.DoesNotExist:
+            raise ReportNotFoundError()
+        
+        feedbacks = DoctorFeedback.objects.filter(report=report).select_related('doctor')
+        return create_success_response(
+            DoctorFeedbackSerializer(feedbacks, many=True).data
+        )
+
+
+@extend_schema(
+    summary="Create or update doctor feedback",
+    description="Doctor writes or updates feedback for an assigned report.",
+    tags=['Doctor'],
+    request=DoctorFeedbackCreateSerializer,
+    responses={200: DoctorFeedbackSerializer}
+)
+class DoctorFeedbackCreateView(APIView):
+    """
+    POST /api/reports/{id}/feedback/create/
+    
+    Creates or updates doctor feedback for an assigned report.
+    One feedback per doctor per report.
+    """
+    
+    permission_classes = [permissions.IsAuthenticated, IsDoctor]
+    
+    def post(self, request, id):
+        # Verify doctor is assigned to this report
+        try:
+            report = XRayReport.objects.get(id=id, referred_doctor=request.user)
+        except XRayReport.DoesNotExist:
+            return Response({
+                'success': False,
+                'error_code': 'NOT_FOUND',
+                'message': 'Report not found or you are not assigned to it.',
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = DoctorFeedbackCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        # Upsert: create or update feedback
+        feedback, created = DoctorFeedback.objects.update_or_create(
+            report=report,
+            doctor=request.user,
+            defaults={'feedback_text': serializer.validated_data['feedback_text']}
+        )
+        
+        logger.info(f"Doctor {request.user.id} {'created' if created else 'updated'} feedback for report {id}")
+        
+        return create_success_response(
+            DoctorFeedbackSerializer(feedback).data,
+            message='Feedback saved successfully.'
+        )
+
+
+@extend_schema(
+    summary="Refer report to a doctor",
+    description="Patient refers their report to a doctor by email.",
+    tags=['Reports'],
+    request=ReferReportSerializer,
+)
+class ReferToDoctorView(APIView):
+    """
+    POST /api/reports/{id}/refer/
+    
+    Patient refers their report to a doctor.
+    """
+    
+    permission_classes = [permissions.IsAuthenticated]
+    
+    def post(self, request, id):
+        # Get report owned by patient
+        try:
+            report = XRayReport.objects.get(id=id, user=request.user)
+        except XRayReport.DoesNotExist:
+            raise ReportNotFoundError()
+        
+        serializer = ReferReportSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        
+        doctor = serializer.context['doctor']
+        report.referred_doctor = doctor
+        report.save(update_fields=['referred_doctor', 'updated_at'])
+        
+        logger.info(f"Report {id} referred to doctor {doctor.id} by patient {request.user.id}")
+        
+        return create_success_response(
+            {'referred_doctor': {'id': doctor.id, 'email': doctor.email, 'name': doctor.get_full_name()}},
+            message=f'Report referred to Dr. {doctor.get_full_name()} successfully.'
+        )

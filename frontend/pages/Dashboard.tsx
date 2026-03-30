@@ -107,7 +107,7 @@ export const Dashboard: React.FC = () => {
   ];
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto w-[90%] px-4 py-8 sm:px-6 lg:px-8">
       <section className="rounded-2xl border border-[var(--mh-border)] bg-white p-6 shadow-sm sm:p-8">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0">

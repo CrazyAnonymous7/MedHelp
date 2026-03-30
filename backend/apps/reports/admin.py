@@ -5,7 +5,7 @@ MedHelp Reports Admin Configuration
 from django.contrib import admin
 from django.utils.html import format_html
 
-from .models import AIAnalysis, AIQuestion, ReportChunk, XRayReport
+from .models import AIAnalysis, AIQuestion, ReportChunk, XRayReport, DoctorFeedback
 
 
 @admin.register(XRayReport)
@@ -29,7 +29,7 @@ class XRayReportAdmin(admin.ModelAdmin):
     
     fieldsets = (
         (None, {
-            'fields': ('user', 'file', 'original_filename', 'file_type', 'file_size')
+            'fields': ('user', 'referred_doctor', 'file', 'original_filename', 'file_type', 'file_size')
         }),
         ('Processing', {
             'fields': ('ai_status', 'processing_error', 'extracted_text')
@@ -134,3 +134,21 @@ class ReportChunkAdmin(admin.ModelAdmin):
         return obj.embedding is not None
     has_embedding.boolean = True
     has_embedding.short_description = 'Embedded'
+
+
+@admin.register(DoctorFeedback)
+class DoctorFeedbackAdmin(admin.ModelAdmin):
+    """Admin for Doctor Feedback."""
+    
+    list_display = ['id', 'report_id', 'doctor_email', 'feedback_preview', 'created_at']
+    list_filter = ['created_at']
+    search_fields = ['doctor__email', 'feedback_text']
+    readonly_fields = ['created_at', 'updated_at']
+    
+    def doctor_email(self, obj):
+        return obj.doctor.email
+    doctor_email.short_description = 'Doctor'
+    
+    def feedback_preview(self, obj):
+        return obj.feedback_text[:80] + '...' if len(obj.feedback_text) > 80 else obj.feedback_text
+    feedback_preview.short_description = 'Feedback'

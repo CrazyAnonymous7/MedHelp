@@ -53,6 +53,14 @@ class XRayReport(models.Model):
         related_name='reports',
         db_index=True
     )
+    referred_doctor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_reports',
+        help_text=_('Doctor assigned to review this report')
+    )
     
     # File fields
     file = models.FileField(
@@ -338,3 +346,36 @@ else:
             help_text=_('Vector embedding stored as JSON array')
         )
     )
+
+
+class DoctorFeedback(models.Model):
+    """
+    Doctor feedback on a patient's X-ray report.
+    One feedback entry per report per assigned doctor.
+    """
+    
+    report = models.ForeignKey(
+        XRayReport,
+        on_delete=models.CASCADE,
+        related_name='doctor_feedbacks'
+    )
+    doctor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='feedbacks_given'
+    )
+    feedback_text = models.TextField(
+        help_text=_('Doctor\'s feedback/comments on the report')
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        verbose_name = _('Doctor Feedback')
+        verbose_name_plural = _('Doctor Feedbacks')
+        ordering = ['-created_at']
+        unique_together = [['report', 'doctor']]
+    
+    def __str__(self):
+        return f"Feedback by {self.doctor.email} on Report {self.report_id}"

@@ -119,6 +119,36 @@ class MedicalReportGenerator:
             alignment=TA_JUSTIFY
         ))
 
+        # Doctor Feedback
+        self.styles.add(ParagraphStyle(
+            name='DoctorFeedbackTitle',
+            fontName='Helvetica-Bold',
+            fontSize=14,
+            textColor=colors.HexColor('#1a56db'),
+            spaceBefore=15,
+            spaceAfter=10,
+        ))
+
+        self.styles.add(ParagraphStyle(
+            name='DoctorFeedbackBody',
+            parent=self.styles['Normal'],
+            fontName='Helvetica',
+            fontSize=10,
+            leading=14,
+            textColor=self.color_text,
+            alignment=TA_JUSTIFY,
+            spaceAfter=8
+        ))
+
+        self.styles.add(ParagraphStyle(
+            name='DoctorFeedbackMeta',
+            fontName='Helvetica-Oblique',
+            fontSize=9,
+            leading=12,
+            textColor=colors.HexColor('#4a5568'),
+            spaceAfter=6
+        ))
+
     def generate_pdf(self, report) -> io.BytesIO:
         """
         Generate the complete PDF report.
@@ -173,7 +203,13 @@ class MedicalReportGenerator:
         else:
             story.append(Paragraph("Analysis pending...", self.styles['ReportBody']))
 
-        # 5. Disclaimer (Footer-like but prominent)
+        # 5. Doctor Feedback (top priority when present)
+        feedbacks = report.doctor_feedbacks.select_related('doctor').all()
+        if feedbacks.exists():
+            story.append(Spacer(1, 0.3*inch))
+            story.extend(self._build_doctor_feedback_section(feedbacks))
+
+        # 6. Disclaimer (Footer-like but prominent)
         story.append(Spacer(1, 0.5*inch))
         story.extend(self._build_disclaimer())
 
@@ -368,6 +404,36 @@ class MedicalReportGenerator:
         ]))
         
         return [t]
+
+    def _build_doctor_feedback_section(self, feedbacks):
+        """Build the doctor feedback section for the PDF report."""
+        elements = []
+
+        elements.append(Paragraph("Physician Review & Feedback", self.styles['DoctorFeedbackTitle']))
+
+        for fb in feedbacks:
+            doctor_name = fb.doctor.get_full_name() or fb.doctor.email
+            date_str = fb.updated_at.strftime("%B %d, %Y at %I:%M %p")
+
+            # Doctor info row
+            meta_text = f"Dr. {doctor_name} — {date_str}"
+            elements.append(Paragraph(meta_text, self.styles['DoctorFeedbackMeta']))
+
+            # Feedback content in a blue-bordered box
+            feedback_para = Paragraph(
+                self._format_text(fb.feedback_text),
+                self.styles['DoctorFeedbackBody']
+            )
+            t = Table([[feedback_para]], colWidths=[6.5*inch])
+            t.setStyle(TableStyle([
+                ('BACKGROUND', (0,0), (-1,-1), colors.HexColor('#eff6ff')),
+                ('BOX', (0,0), (-1,-1), 1, colors.HexColor('#3b82f6')),
+                ('PADDING', (0,0), (-1,-1), 10),
+            ]))
+            elements.append(t)
+            elements.append(Spacer(1, 10))
+
+        return elements
 
     def _footer_handler(self, canvas, doc):
         """Draws the footer on every page."""

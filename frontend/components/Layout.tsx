@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../src/context/AuthContext';
-import { Menu, X, Activity, User, LogOut, Home, Droplets } from 'lucide-react';
+import { Menu, X, Activity, User, LogOut, Home, Droplets, Stethoscope } from 'lucide-react';
 import { AppRoute } from '../src/types';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, isAuthenticated, isDoctor, logout } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -17,21 +17,30 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     navigate(AppRoute.LANDING);
   };
 
-  const navLinks = [
+  // Role-based navigation links
+  const patientNavLinks = [
     { name: 'Dashboard', path: AppRoute.DASHBOARD, icon: Home },
     { name: 'Analysis', path: AppRoute.ANALYSIS, icon: Activity },
     { name: 'Want Blood', path: AppRoute.WANT_BLOOD, icon: Droplets },
     { name: 'Profile', path: AppRoute.PROFILE, icon: User },
   ];
 
+  const doctorNavLinks = [
+    { name: 'My Cases', path: AppRoute.DOCTOR_DASHBOARD, icon: Stethoscope },
+    { name: 'Upload & Analyze', path: AppRoute.ANALYSIS, icon: Activity },
+    { name: 'Profile', path: AppRoute.PROFILE, icon: User },
+  ];
+
+  const navLinks = isDoctor ? doctorNavLinks : patientNavLinks;
+
   return (
-    <div className="min-h-screen bg-[var(--mh-bg)] text-slate-900">
+    <div className="flex min-h-screen flex-col bg-[var(--mh-bg)] text-slate-900">
       <header className="sticky top-0 z-50 border-b border-[var(--mh-border)] bg-white/95 backdrop-blur">
-        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto w-[90%] px-4 sm:px-6 lg:px-8">
           <div className="flex h-16 items-center justify-between">
             <div className="flex items-center gap-4">
               <Link
-                to={isAuthenticated ? AppRoute.DASHBOARD : AppRoute.LANDING}
+                to={isAuthenticated ? (isDoctor ? AppRoute.DOCTOR_DASHBOARD : AppRoute.DASHBOARD) : AppRoute.LANDING}
                 className="flex items-center gap-3 rounded-lg px-1 py-1 transition-colors hover:bg-slate-50"
               >
                 <img src="/logo.png" alt="MedHelp logo" className="h-9 w-auto object-contain" />
@@ -68,7 +77,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               {isAuthenticated ? (
                 <div className="flex items-center gap-3">
                   <div className="rounded-full bg-[var(--mh-surface-soft)] px-3 py-1 text-sm text-slate-700">
-                    Hello, <strong>{user?.name}</strong>
+                    Hello, {isDoctor && <strong>Dr. </strong>}<strong>{user?.name || user?.email}</strong>
                   </div>
                   <button
                     onClick={handleLogout}

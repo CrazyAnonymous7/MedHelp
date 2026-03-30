@@ -1,13 +1,16 @@
 """
 MedHelp Report Serializers
-Serializers for X-ray reports, analyses, and Q&A.
+Serializers for X-ray reports, analyses, Q&A, and doctor feedback.
 """
 
 import os
 from django.conf import settings
+from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from .models import AIAnalysis, AIQuestion, ReportChunk, XRayReport
+from .models import AIAnalysis, AIQuestion, ReportChunk, XRayReport, DoctorFeedback
+
+User = get_user_model()
 
 
 # =============================================================================
@@ -158,6 +161,57 @@ class ReportChunkSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+# =============================================================================
+# DOCTOR FEEDBACK SERIALIZERS
+# =============================================================================
+
+class DoctorFeedbackSerializer(serializers.ModelSerializer):
+    """
+    Serializer for doctor feedback on a report.
+    """
+    
+    doctor_name = serializers.CharField(source='doctor.get_full_name', read_only=True)
+    doctor_email = serializers.CharField(source='doctor.email', read_only=True)
+    
+    class Meta:
+        model = DoctorFeedback
+        fields = [
+            'id',
+            'doctor',
+            'doctor_name',
+            'doctor_email',
+            'feedback_text',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'doctor', 'doctor_name', 'doctor_email', 'created_at', 'updated_at']
+
+
+class DoctorFeedbackCreateSerializer(serializers.Serializer):
+    """
+    Serializer for creating/updating doctor feedback.
+    """
+    
+    feedback_text = serializers.CharField(
+        required=True,
+        min_length=1,
+        max_length=5000,
+    )
+
+
+# =============================================================================
+# REPORT LIST/DETAIL SERIALIZERS
+# =============================================================================
+
+class ReferredDoctorSerializer(serializers.ModelSerializer):
+    """Minimal doctor info for report display."""
+    
+    class Meta:
+        model = User
+        fields = ['id', 'email', 'name']
+        read_only_fields = fields
+
+
 class ReportListSerializer(serializers.ModelSerializer):
     """
     Serializer for report list view.
@@ -167,6 +221,10 @@ class ReportListSerializer(serializers.ModelSerializer):
     
     has_analysis = serializers.SerializerMethodField()
     questions_count = serializers.SerializerMethodField()
+    referred_doctor_info = ReferredDoctorSerializer(source='referred_doctor', read_only=True)
+    patient_name = serializers.CharField(source='user.get_full_name', read_only=True)
+    patient_email = serializers.CharField(source='user.email', read_only=True)
+    has_doctor_feedback = serializers.SerializerMethodField()
     
     class Meta:
         model = XRayReport
@@ -178,6 +236,11 @@ class ReportListSerializer(serializers.ModelSerializer):
             'ai_status',
             'has_analysis',
             'questions_count',
+            'referred_doctor',
+            'referred_doctor_info',
+            'patient_name',
+            'patient_email',
+            'has_doctor_feedback',
             'created_at',
             'updated_at',
         ]
@@ -187,17 +250,22 @@ class ReportListSerializer(serializers.ModelSerializer):
     
     def get_questions_count(self, obj):
         return obj.questions.count()
+    
+    def get_has_doctor_feedback(self, obj):
+        return obj.doctor_feedbacks.exists()
 
 
 class ReportDetailSerializer(serializers.ModelSerializer):
     """
     Serializer for report detail view.
     
-    Includes full analysis and questions.
+    Includes full analysis, questions, and doctor feedback.
     """
     
     analysis = AIAnalysisSerializer(read_only=True)
     questions = AIQuestionSerializer(many=True, read_only=True)
+    doctor_feedbacks = DoctorFeedbackSerializer(many=True, read_only=True)
+    referred_doctor_info = ReferredDoctorSerializer(source='referred_doctor', read_only=True)
     file_url = serializers.SerializerMethodField()
     
     class Meta:
@@ -215,6 +283,9 @@ class ReportDetailSerializer(serializers.ModelSerializer):
             'metadata',
             'analysis',
             'questions',
+            'doctor_feedbacks',
+            'referred_doctor',
+            'referred_doctor_info',
             'created_at',
             'updated_at',
         ]
@@ -244,3 +315,19 @@ class ReportDownloadSerializer(serializers.Serializer):
         default=False,
         help_text="Include original report as attachment"
     )
+
+
+class ReferReportSerializer(serializers.Serializer):
+    """
+    Serializer for referring a report to a doctor.
+    """
+    
+    doctor_email = serializers.EmailField(required=True)
+    
+    def validate_doctor_email(self, value):
+        try:
+            doctor = User.objects.get(email__iexact=value, role='doctor')
+        except User.DoesNotExist:
+            raise serializers.ValidationError("No doctor found with this email.")
+        self.context['doctor'] = doctor
+        return value

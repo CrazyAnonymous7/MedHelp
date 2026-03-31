@@ -4,12 +4,11 @@ Handles report parsing, chunking, and processing orchestration.
 """
 
 import logging
-from typing import Optional
 
 from django.conf import settings
 from django.db import transaction
-from django.utils import timezone
 
+from .cnn_client import CNNClient
 from .models import XRayReport, ReportChunk
 
 logger = logging.getLogger(__name__)
@@ -57,6 +56,13 @@ class ReportProcessingService:
             report.save(update_fields=['ai_status', 'updated_at'])
             
             logger.info(f"Processing report {report.id}")
+
+            # Additive CNN sidecar analysis for image reports only.
+            cnn_result = self._run_cnn_analysis(report)
+            report.cnn_status = cnn_result['cnn_status']
+            report.cnn_label = cnn_result['cnn_label']
+            report.cnn_confidence = cnn_result['cnn_confidence']
+            report.cnn_conclusion = cnn_result['cnn_conclusion']
             
             # Step 1: Extract text
             extracted_text, metadata = self._extract_text(report)
@@ -66,7 +72,15 @@ class ReportProcessingService:
                 logger.warning(f"Report {report.id}: {error_msg}")
                 report.ai_status = XRayReport.Status.FAILED
                 report.processing_error = error_msg
-                report.save(update_fields=['ai_status', 'processing_error', 'updated_at'])
+                report.save(update_fields=[
+                    'ai_status',
+                    'processing_error',
+                    'cnn_status',
+                    'cnn_label',
+                    'cnn_confidence',
+                    'cnn_conclusion',
+                    'updated_at',
+                ])
                 return
             
             # Store extracted text
@@ -102,7 +116,15 @@ class ReportProcessingService:
             # Step 5: Mark as completed
             report.ai_status = XRayReport.Status.COMPLETED
             report.processing_error = ''
-            report.save(update_fields=['ai_status', 'processing_error', 'updated_at'])
+            report.save(update_fields=[
+                'ai_status',
+                'processing_error',
+                'cnn_status',
+                'cnn_label',
+                'cnn_confidence',
+                'cnn_conclusion',
+                'updated_at',
+            ])
             
             logger.info(f"Report {report.id} processed successfully")
             
@@ -110,7 +132,15 @@ class ReportProcessingService:
             logger.exception(f"Failed to process report {report.id}: {e}")
             report.ai_status = XRayReport.Status.FAILED
             report.processing_error = str(e)
-            report.save(update_fields=['ai_status', 'processing_error', 'updated_at'])
+            report.save(update_fields=[
+                'ai_status',
+                'processing_error',
+                'cnn_status',
+                'cnn_label',
+                'cnn_confidence',
+                'cnn_conclusion',
+                'updated_at',
+            ])
     
     def _extract_text(self, report: XRayReport) -> tuple:
         """
@@ -182,3 +212,54 @@ class ReportProcessingService:
             ReportChunk.objects.bulk_update(batch, ['embedding'], batch_size=100)
         
         logger.info(f"Generated {len(vectors)} embeddings for report {report.id}")
+
+    def _run_cnn_analysis(self, report: XRayReport) -> dict:
+        """
+        Run standalone CNN API prediction for image reports.
+
+        This never raises and should not block the existing processing flow.
+        """
+        empty_result = {
+            'cnn_status': XRayReport.CNNStatus.NOT_APPLICABLE,
+            'cnn_label': '',
+            'cnn_confidence': None,
+            'cnn_conclusion': '',
+        }
+
+        if report.file_type != XRayReport.FileType.IMAGE:
+            return empty_result
+
+        if not report.file:
+            return {
+                'cnn_status': XRayReport.CNNStatus.FAILED,
+                'cnn_label': '',
+                'cnn_confidence': None,
+                'cnn_conclusion': '',
+            }
+
+        client = CNNClient()
+        prediction = client.predict_file(
+            file_path=report.file.path,
+            filename=report.original_filename,
+        )
+
+        # Keep processing resilient even when CNN sidecar is unavailable.
+        if prediction.status != 'success':
+            logger.warning(
+                "CNN prediction unavailable for report %s: %s",
+                report.id,
+                prediction.error or prediction.status,
+            )
+            return {
+                'cnn_status': prediction.status or XRayReport.CNNStatus.FAILED,
+                'cnn_label': '',
+                'cnn_confidence': None,
+                'cnn_conclusion': '',
+            }
+
+        return {
+            'cnn_status': XRayReport.CNNStatus.SUCCESS,
+            'cnn_label': prediction.label,
+            'cnn_confidence': prediction.confidence,
+            'cnn_conclusion': prediction.conclusion,
+        }

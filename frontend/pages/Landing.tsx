@@ -15,6 +15,7 @@ import { Button } from '../components/ui/UIComponents';
 import anupPhoto from '../src/assets/team/anup.jpg';
 import anuragPhoto from '../src/assets/team/anurag.jpg';
 import anujayaPhoto from '../src/assets/team/anujaya.jpg';
+import aayushaPhoto from '../src/assets/team/aayusha.jpg';
 
 const serviceBlocks = [
   {
@@ -47,6 +48,7 @@ const teamMembers = [
   { name: 'Anup Subedi', role: 'Frontend Development', photo: anupPhoto },
   { name: 'Anurag Singh', role: 'AI / Machine Learning', photo: anuragPhoto },
   { name: 'Anujaya Bhatarai', role: 'Backend Engineering & System Design', photo: anujayaPhoto },
+  { name: 'Aayusha Shrestha', role: 'Documentation & User Support', photo: aayushaPhoto },
 ];
 
 export const Landing: React.FC = () => {
@@ -147,7 +149,7 @@ export const Landing: React.FC = () => {
             <h2 className="mt-1 text-3xl font-bold tracking-tight text-slate-900">Team</h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
             {teamMembers.map((member) => (
               <article key={member.name} className="rounded-2xl border border-[var(--mh-border)] bg-[var(--mh-surface)] p-5 shadow-sm">
                 <div className="mx-auto h-24 w-24 overflow-hidden rounded-full bg-slate-100">

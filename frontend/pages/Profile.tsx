@@ -4,13 +4,22 @@
  * Extended with address/location fields and role display.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../src/context/AuthContext';
 import { Card, Button, Input, Badge } from '../components/ui/UIComponents';
-import { User, Save, Loader, CheckCircle, Mail, ShieldCheck, MapPin, Stethoscope } from 'lucide-react';
+import { User, Save, Loader, CheckCircle, Mail, ShieldCheck, MapPin, Phone, Stethoscope } from 'lucide-react';
 import userService from '../src/services/userService';
 import { normalizeError, ApiError } from '../src/api/errors';
 import type { UserProfile } from '../src/types';
+
+type NominatimSuggestion = {
+  display_name: string;
+  lat: string;
+  lon: string;
+};
+
+const formatCoordinate = (value: number): string => value.toFixed(6);
+const BLOOD_GROUP_OPTIONS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'] as const;
 
 export const Profile: React.FC = () => {
   const { user, isDoctor, updateUser } = useAuth();
@@ -25,6 +34,10 @@ export const Profile: React.FC = () => {
   const [address, setAddress] = useState('');
   const [latitude, setLatitude] = useState('');
   const [longitude, setLongitude] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [bloodGroup, setBloodGroup] = useState('');
+  const [addressSuggestions, setAddressSuggestions] = useState<NominatimSuggestion[]>([]);
+  const searchTimeoutRef = useRef<number | undefined>(undefined);
 
   // Load full profile data
   useEffect(() => {
@@ -37,6 +50,8 @@ export const Profile: React.FC = () => {
           setAddress(fullUser.profile.address || '');
           setLatitude(fullUser.profile.latitude?.toString() || '');
           setLongitude(fullUser.profile.longitude?.toString() || '');
+          setPhoneNumber(fullUser.profile.phone_number || '');
+          setBloodGroup(fullUser.profile.blood_group || '');
         }
         setName(fullUser.name || '');
       } catch (err) {
@@ -47,6 +62,44 @@ export const Profile: React.FC = () => {
     };
     loadProfile();
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (searchTimeoutRef.current) {
+        window.clearTimeout(searchTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const fetchAddressSuggestions = (value: string) => {
+    if (searchTimeoutRef.current) {
+      window.clearTimeout(searchTimeoutRef.current);
+    }
+
+    searchTimeoutRef.current = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(value)}&addressdetails=1&limit=10`,
+        );
+        const data = (await response.json()) as NominatimSuggestion[];
+        setAddressSuggestions(data);
+      } catch {
+        setAddressSuggestions([]);
+      }
+    }, 400);
+  };
+
+  const handleAddressChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setAddress(value);
+
+    if (value.trim().length < 3) {
+      setAddressSuggestions([]);
+      return;
+    }
+
+    fetchAddressSuggestions(value);
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -64,6 +117,16 @@ export const Profile: React.FC = () => {
       setIsSaving(false);
       return;
     }
+    if (phoneNumber && (!/^\d{10}$/.test(phoneNumber))) {
+      setError('Phone number must be exactly 10 digits.');
+      setIsSaving(false);
+      return;
+    }
+    if (bloodGroup && !BLOOD_GROUP_OPTIONS.includes(bloodGroup as typeof BLOOD_GROUP_OPTIONS[number])) {
+      setError('Invalid blood group.');
+      setIsSaving(false);
+      return;
+    }
 
     try {
       const updated = await userService.updateProfile({
@@ -71,8 +134,19 @@ export const Profile: React.FC = () => {
         address,
         latitude: latitude ? parseFloat(latitude) : null,
         longitude: longitude ? parseFloat(longitude) : null,
+        phone_number: phoneNumber,
+        blood_group: bloodGroup,
       });
+      if (updated.profile) {
+        setProfileData(updated.profile);
+        setAddress(updated.profile.address || '');
+        setLatitude(updated.profile.latitude?.toString() || '');
+        setLongitude(updated.profile.longitude?.toString() || '');
+        setPhoneNumber(updated.profile.phone_number || '');
+        setBloodGroup(updated.profile.blood_group || '');
+      }
       updateUser(updated);
+      setAddressSuggestions([]);
       setIsEditing(false);
       setSuccess(true);
       setTimeout(() => setSuccess(false), 3000);
@@ -89,6 +163,9 @@ export const Profile: React.FC = () => {
     setAddress(profileData?.address || '');
     setLatitude(profileData?.latitude?.toString() || '');
     setLongitude(profileData?.longitude?.toString() || '');
+    setPhoneNumber(profileData?.phone_number || '');
+    setBloodGroup(profileData?.blood_group || '');
+    setAddressSuggestions([]);
     setIsEditing(false);
     setError(null);
   };
@@ -179,6 +256,49 @@ export const Profile: React.FC = () => {
                 <Input label="Email Address" value={user?.email || ''} readOnly className="bg-slate-50" />
                 <p className="mt-1 text-xs text-slate-500">Email cannot be changed</p>
               </div>
+              <div>
+                <Input
+                  label="Phone Number"
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="10-digit phone number"
+                  value={isEditing ? phoneNumber : profileData?.phone_number || ''}
+                  onChange={(e) => {
+                    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
+                    setPhoneNumber(digitsOnly);
+                  }}
+                  readOnly={!isEditing}
+                  className={!isEditing ? 'bg-slate-50' : ''}
+                />
+                <p className="mt-1 text-xs text-slate-500">Numbers only, exactly 10 digits</p>
+              </div>
+              <div>
+                {isEditing ? (
+                  <>
+                    <label className="mb-1.5 block text-sm font-medium text-slate-700">Blood Group</label>
+                    <select
+                      value={bloodGroup}
+                      onChange={(e) => setBloodGroup(e.target.value)}
+                      className="block w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-slate-900 shadow-sm transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-100 border-[var(--mh-border)] focus:border-[var(--mh-primary)]"
+                    >
+                      <option value="">Select blood group</option>
+                      {BLOOD_GROUP_OPTIONS.map((group) => (
+                        <option key={group} value={group}>
+                          {group}
+                        </option>
+                      ))}
+                    </select>
+                  </>
+                ) : (
+                  <Input
+                    label="Blood Group"
+                    value={profileData?.blood_group || ''}
+                    readOnly
+                    className="bg-slate-50"
+                  />
+                )}
+              </div>
             </div>
 
             {/* Address & Location */}
@@ -189,14 +309,39 @@ export const Profile: React.FC = () => {
               </h3>
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <Input
-                    label="Address"
-                    placeholder="Enter your address"
-                    value={isEditing ? address : profileData?.address || ''}
-                    onChange={(e) => setAddress(e.target.value)}
-                    readOnly={!isEditing}
-                    className={!isEditing ? 'bg-slate-50' : ''}
-                  />
+                  <label className="mb-1.5 block text-sm font-medium text-slate-700">Address</label>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      placeholder="Enter your address"
+                      value={isEditing ? address : profileData?.address || ''}
+                      onChange={handleAddressChange}
+                      readOnly={!isEditing}
+                      autoComplete="off"
+                      className={`block w-full rounded-xl border bg-white px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 shadow-sm transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-emerald-100 border-[var(--mh-border)] focus:border-[var(--mh-primary)] ${
+                        !isEditing ? 'bg-slate-50' : ''
+                      }`}
+                    />
+                    {isEditing && addressSuggestions.length > 0 && (
+                      <div className="absolute z-30 mt-1 max-h-48 w-full overflow-y-auto rounded-lg border border-[var(--mh-border)] bg-white shadow-lg">
+                        {addressSuggestions.map((suggestion, index) => (
+                          <button
+                            key={`${suggestion.display_name}-${index}`}
+                            type="button"
+                            className="block w-full cursor-pointer px-3 py-2 text-left text-sm text-slate-700 transition-colors duration-200 hover:bg-[var(--mh-surface-soft)]"
+                            onClick={() => {
+                              setAddress(suggestion.display_name);
+                              setLatitude(formatCoordinate(parseFloat(suggestion.lat)));
+                              setLongitude(formatCoordinate(parseFloat(suggestion.lon)));
+                              setAddressSuggestions([]);
+                            }}
+                          >
+                            {suggestion.display_name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 <Input
                   label="Latitude"
@@ -279,6 +424,21 @@ export const Profile: React.FC = () => {
                   <MapPin className="mr-2 h-4 w-4 text-[var(--mh-primary)]" />
                   {profileData.address}
                 </p>
+              </div>
+            )}
+            {profileData?.phone_number && (
+              <div className="rounded-xl border border-[var(--mh-border)] bg-[var(--mh-surface-soft)] p-3">
+                <p className="text-xs uppercase tracking-wide text-slate-500">Phone Number</p>
+                <p className="mt-1 flex items-center text-slate-800">
+                  <Phone className="mr-2 h-4 w-4 text-[var(--mh-primary)]" />
+                  {profileData.phone_number}
+                </p>
+              </div>
+            )}
+            {profileData?.blood_group && (
+              <div className="rounded-xl border border-[var(--mh-border)] bg-[var(--mh-surface-soft)] p-3">
+                <p className="text-xs uppercase tracking-wide text-slate-500">Blood Group</p>
+                <p className="mt-1 text-slate-800">{profileData.blood_group}</p>
               </div>
             )}
           </div>

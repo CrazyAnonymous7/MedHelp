@@ -12,6 +12,9 @@ from PIL import Image
 import io
 import base64
 import os
+import json
+import tempfile
+import zipfile
 from datetime import datetime
 import logging
 from werkzeug.utils import secure_filename
@@ -45,6 +48,66 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 # Global variable to hold the model
 model = None
 
+def _normalize_inputlayer_config(node):
+    """
+    Keras 3 .keras archives may store InputLayer with `batch_shape`, while
+    older tf.keras expects `batch_input_shape`.
+    """
+    if isinstance(node, dict):
+        if node.get('class_name') == 'InputLayer' and isinstance(node.get('config'), dict):
+            cfg = node['config']
+            if 'batch_shape' in cfg and 'batch_input_shape' not in cfg:
+                cfg['batch_input_shape'] = cfg.pop('batch_shape')
+
+        for value in node.values():
+            _normalize_inputlayer_config(value)
+
+    elif isinstance(node, list):
+        for item in node:
+            _normalize_inputlayer_config(item)
+
+def _normalize_dtype_policy(node):
+    """Convert Keras 3 DTypePolicy dicts to plain dtype strings for tf.keras 2.x."""
+    if isinstance(node, dict):
+        for key, value in list(node.items()):
+            if (
+                key == 'dtype'
+                and isinstance(value, dict)
+                and value.get('class_name') == 'DTypePolicy'
+            ):
+                node[key] = value.get('config', {}).get('name', 'float32')
+            else:
+                _normalize_dtype_policy(value)
+    elif isinstance(node, list):
+        for item in node:
+            _normalize_dtype_policy(item)
+
+def _load_keras3_archive_with_tfkeras(model_path):
+    """
+    Compatibility loader for Keras 3 .keras files on tf.keras 2.15 runtime.
+    """
+    with zipfile.ZipFile(model_path, 'r') as archive:
+        members = set(archive.namelist())
+        if 'config.json' not in members or 'model.weights.h5' not in members:
+            raise ValueError("Unsupported .keras archive structure")
+
+        config = json.loads(archive.read('config.json'))
+        _normalize_inputlayer_config(config)
+        _normalize_dtype_policy(config)
+        model_obj = keras.models.model_from_json(json.dumps(config))
+
+        with tempfile.NamedTemporaryFile(suffix='.weights.h5', delete=False) as temp_weights:
+            temp_weights.write(archive.read('model.weights.h5'))
+            temp_weights_path = temp_weights.name
+
+    try:
+        model_obj.load_weights(temp_weights_path)
+    finally:
+        if os.path.exists(temp_weights_path):
+            os.remove(temp_weights_path)
+
+    return model_obj
+
 def load_model():
     """Load the trained model"""
     global model
@@ -54,8 +117,16 @@ def load_model():
         logger.info("Model loaded successfully")
         return True
     except Exception as e:
-        logger.error(f"Error loading model: {str(e)}")
-        return False
+        logger.warning(f"Standard model load failed: {str(e)}")
+
+        # Compatibility path for Keras 3 model archives.
+        try:
+            model = _load_keras3_archive_with_tfkeras(app.config['MODEL_PATH'])
+            logger.info("Model loaded successfully using Keras compatibility loader")
+            return True
+        except Exception as compat_error:
+            logger.error(f"Error loading model: {str(compat_error)}")
+            return False
 
 def allowed_file(filename):
     """Check if file extension is allowed"""

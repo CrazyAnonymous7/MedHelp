@@ -24,6 +24,8 @@ export interface ProfileUpdateData {
     address?: string;
     latitude?: number | null;
     longitude?: number | null;
+    phone_number?: string;
+    blood_group?: string;
 }
 
 // =============================================================================

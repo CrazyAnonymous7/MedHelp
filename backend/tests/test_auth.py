@@ -153,6 +153,42 @@ class TestCurrentUser:
         
         assert response.status_code == status.HTTP_200_OK
         assert response.data['data']['name'] == 'Updated Name'
+
+    def test_update_current_user_phone_success(self, authenticated_client):
+        """Test updating phone number with valid 10-digit input."""
+        response = authenticated_client.patch('/api/users/me/', {
+            'phone_number': '9812345678',
+        })
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data['data']['profile']['phone_number'] == '9812345678'
+
+    def test_update_current_user_phone_invalid(self, authenticated_client):
+        """Test updating phone number with invalid input."""
+        response = authenticated_client.patch('/api/users/me/', {
+            'phone_number': '12345abc',
+        })
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert 'phone_number' in response.data.get('details', {})
+
+    def test_update_current_user_blood_group_success(self, authenticated_client):
+        """Test updating blood group with valid option."""
+        response = authenticated_client.patch('/api/users/me/', {
+            'blood_group': 'O+',
+        })
+
+        assert response.status_code == status.HTTP_200_OK
+        assert response.data['data']['profile']['blood_group'] == 'O+'
+
+    def test_update_current_user_blood_group_invalid(self, authenticated_client):
+        """Test updating blood group with invalid option."""
+        response = authenticated_client.patch('/api/users/me/', {
+            'blood_group': 'X',
+        })
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        assert 'blood_group' in response.data.get('details', {})
     
     def test_get_current_user_unauthenticated(self, api_client):
         """Test accessing profile without authentication."""

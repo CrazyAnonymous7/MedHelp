@@ -4,7 +4,7 @@ Custom user model with email-based authentication.
 """
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
-from django.core.validators import MinValueValidator, MaxValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -183,6 +183,18 @@ class UserProfile(models.Model):
     Separated from User model to minimize core user table size
     and allow flexible extension.
     """
+
+    BLOOD_GROUP_CHOICES = [
+        ('', _('Not set')),
+        ('A+', 'A+'),
+        ('A-', 'A-'),
+        ('B+', 'B+'),
+        ('B-', 'B-'),
+        ('AB+', 'AB+'),
+        ('AB-', 'AB-'),
+        ('O+', 'O+'),
+        ('O-', 'O-'),
+    ]
     
     user = models.OneToOneField(
         User,
@@ -215,6 +227,27 @@ class UserProfile(models.Model):
         blank=True,
         validators=[MinValueValidator(-180), MaxValueValidator(180)],
         help_text=_('Longitude (-180 to 180).')
+    )
+    phone_number = models.CharField(
+        _('phone number'),
+        max_length=10,
+        blank=True,
+        default='',
+        validators=[
+            RegexValidator(
+                regex=r'^\d{10}$',
+                message='Phone number must be exactly 10 digits.',
+            ),
+        ],
+        help_text=_('10-digit phone number (numbers only).')
+    )
+    blood_group = models.CharField(
+        _('blood group'),
+        max_length=3,
+        blank=True,
+        default='',
+        choices=BLOOD_GROUP_CHOICES,
+        help_text=_('Blood group (A+, A-, B+, B-, AB+, AB-, O+, O-).')
     )
     
     # Preferences

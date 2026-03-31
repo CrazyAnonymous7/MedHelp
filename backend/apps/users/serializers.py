@@ -175,6 +175,8 @@ class UserProfileSerializer(serializers.ModelSerializer):
             'address',
             'latitude',
             'longitude',
+            'phone_number',
+            'blood_group',
             'reports_uploaded',
             'analyses_generated',
             'questions_asked',
@@ -197,6 +199,17 @@ class UserProfileSerializer(serializers.ModelSerializer):
     def validate_longitude(self, value):
         if value is not None and (value < -180 or value > 180):
             raise serializers.ValidationError("Longitude must be between -180 and 180.")
+        return value
+
+    def validate_phone_number(self, value):
+        if value and (not value.isdigit() or len(value) != 10):
+            raise serializers.ValidationError("Phone number must be exactly 10 digits.")
+        return value
+
+    def validate_blood_group(self, value):
+        valid_values = {choice[0] for choice in UserProfile.BLOOD_GROUP_CHOICES if choice[0]}
+        if value and value not in valid_values:
+            raise serializers.ValidationError("Invalid blood group.")
         return value
 
 
@@ -248,6 +261,16 @@ class UserUpdateSerializer(serializers.Serializer):
         required=False, allow_null=True,
         max_digits=10, decimal_places=6,
     )
+    phone_number = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=10,
+    )
+    blood_group = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=3,
+    )
     
     def validate_latitude(self, value):
         if value is not None and (value < -90 or value > 90):
@@ -257,6 +280,17 @@ class UserUpdateSerializer(serializers.Serializer):
     def validate_longitude(self, value):
         if value is not None and (value < -180 or value > 180):
             raise serializers.ValidationError("Longitude must be between -180 and 180.")
+        return value
+
+    def validate_phone_number(self, value):
+        if value and (not value.isdigit() or len(value) != 10):
+            raise serializers.ValidationError("Phone number must be exactly 10 digits.")
+        return value
+
+    def validate_blood_group(self, value):
+        valid_values = {choice[0] for choice in UserProfile.BLOOD_GROUP_CHOICES if choice[0]}
+        if value and value not in valid_values:
+            raise serializers.ValidationError("Invalid blood group.")
         return value
     
     def update(self, instance, validated_data):
@@ -268,7 +302,7 @@ class UserUpdateSerializer(serializers.Serializer):
         
         # Update UserProfile fields
         profile_fields = {}
-        for field in ('address', 'latitude', 'longitude'):
+        for field in ('address', 'latitude', 'longitude', 'phone_number', 'blood_group'):
             if field in validated_data:
                 profile_fields[field] = validated_data[field]
         

@@ -27,6 +27,7 @@ graph TD
     subgraph "Intelligence Layer"
         AI -->|Generate| Gemini[Gemini 2.5 Pro]
         RAG -->|Retrieval| Gemini
+        Backend -->|Image only: HTTP /predict| CNN[CNN Sidecar Flask API]
     end
     
     subgraph "Data Layer"
@@ -41,6 +42,7 @@ graph TD
 | :--- | :--- | :--- |
 | **[Users](users/users_documentation.md)** | **Identity** | JWT, Custom User Model, Profile Separation |
 | **[Reports](reports/reports_documentation.md)** | **Operations** | State Machines, Celery Tasks, ReportLab PDF generation |
+| **[CNN Integration](cnn-integration.md)** | **Additive Inference** | Sidecar HTTP contract, report storage fields, failure isolation |
 | **[AI Adapter](ai_adapter/ai_services_documentation.md)** | **Intelligence** | Vision vs. Text Strategy, Prompt Engineering, Safety Guardrails |
 | **[RAG Engine](rag_engine/rag_engine_documentation.md)** | **Algorithm** | Hybrid Search (Cosine+Keyword), Recursive Chunking, Retry Logic |
 | **[Core](core/core_documentation.md)** | **Infrastructure** | PHI Sanitization (Regex), Rate Limiting (Throttling Layers), Middleware Chains |
@@ -59,3 +61,12 @@ Any operation taking >200ms (PDF parsing, AI generation) is offloaded to **Celer
 *   **HIPAA**: Logs are sanitized at the middleware level.
 *   **Isolation**: Every database query is scoped by `user_id`.
 *   **Defense in Depth**: WAF -> Nginx -> Django Security Middleware -> View Throttling -> Permission Classes.
+
+## 🧠 Additive CNN Sidecar
+
+The CNN service is integrated as a **separate sidecar** under `files/` and is called over HTTP from Django (`backend/apps/reports/cnn_client.py`).
+
+- Gemini remains the primary analysis pipeline.
+- CNN runs for image uploads only.
+- CNN failures are isolated and do not block report processing.
+- Full integration details: [CNN Integration Guide](cnn-integration.md).

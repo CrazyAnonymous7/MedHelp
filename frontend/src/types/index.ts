@@ -25,6 +25,8 @@ export interface UserProfile {
     address: string;
     latitude: number | null;
     longitude: number | null;
+    phone_number: string;
+    blood_group: string;
     reports_uploaded: number;
     analyses_generated: number;
     questions_asked: number;
@@ -70,6 +72,7 @@ export interface PasswordChangeRequest {
 
 export type ReportStatus = 'pending' | 'processing' | 'completed' | 'failed';
 export type FileType = 'pdf' | 'image';
+export type CNNStatus = 'not_run' | 'success' | 'failed' | 'disabled' | 'not_applicable';
 
 export interface ReferredDoctorInfo {
     id: number;
@@ -96,6 +99,10 @@ export interface XRayReport {
     file_type: FileType;
     file_size: number;
     ai_status: ReportStatus;
+    cnn_conclusion?: string;
+    cnn_label?: string;
+    cnn_confidence?: number | null;
+    cnn_status?: CNNStatus;
     processing_error: string;
     extracted_text: string;
     has_analysis: boolean;

@@ -345,6 +345,26 @@ export const Analysis: React.FC = () => {
 
   const step = getStep();
 
+  const getCnnConclusionText = (report: XRayReport): string => {
+    if (report.cnn_conclusion && report.cnn_conclusion.trim().length > 0) {
+      return report.cnn_conclusion;
+    }
+
+    if (report.cnn_label && report.cnn_label.trim().length > 0) {
+      return report.cnn_label;
+    }
+
+    if (report.cnn_status === 'disabled') {
+      return 'CNN service disabled';
+    }
+
+    if (report.cnn_status === 'failed') {
+      return 'CNN service unavailable';
+    }
+
+    return 'Not available';
+  };
+
   return (
     <div className="max-w-[90%] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 lg:h-[calc(100vh-64px)]">
 
@@ -772,6 +792,13 @@ export const Analysis: React.FC = () => {
               {/* TAB: REPORT */}
               {activeTab === 'report' && (
                 <div className="p-6 overflow-y-auto h-full">
+                  {currentReport.file_type === 'image' && (
+                    <div className="mb-5 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">CNN Conclusion</p>
+                      <p className="mt-1 text-sm text-slate-800">{getCnnConclusionText(currentReport)}</p>
+                    </div>
+                  )}
+
                   {analysisLoading ? (
                     <div className="flex items-center justify-center h-full">
                       <Loader className="h-8 w-8 animate-spin text-teal-600" />

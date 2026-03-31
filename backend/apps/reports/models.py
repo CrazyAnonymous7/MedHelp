@@ -45,6 +45,13 @@ class XRayReport(models.Model):
     class FileType(models.TextChoices):
         PDF = 'pdf', _('PDF')
         IMAGE = 'image', _('Image')
+
+    class CNNStatus(models.TextChoices):
+        NOT_RUN = 'not_run', _('Not Run')
+        SUCCESS = 'success', _('Success')
+        FAILED = 'failed', _('Failed')
+        DISABLED = 'disabled', _('Disabled')
+        NOT_APPLICABLE = 'not_applicable', _('Not Applicable')
     
     # Relationships
     user = models.ForeignKey(
@@ -91,6 +98,29 @@ class XRayReport(models.Model):
     processing_error = models.TextField(
         blank=True,
         help_text=_('Error message if processing failed')
+    )
+
+    # CNN sidecar analysis fields (additive to Gemini flow)
+    cnn_status = models.CharField(
+        max_length=20,
+        choices=CNNStatus.choices,
+        default=CNNStatus.NOT_RUN,
+        help_text=_('CNN sidecar analysis status')
+    )
+    cnn_label = models.CharField(
+        max_length=32,
+        blank=True,
+        help_text=_('Raw class label returned by CNN model')
+    )
+    cnn_confidence = models.FloatField(
+        null=True,
+        blank=True,
+        help_text=_('CNN confidence score (0-1)')
+    )
+    cnn_conclusion = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text=_('One-line CNN conclusion')
     )
     
     # Extracted content

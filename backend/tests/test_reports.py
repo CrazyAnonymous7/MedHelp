@@ -3,6 +3,7 @@ MedHelp Report Tests
 """
 
 import pytest
+import requests
 from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework import status
 
@@ -31,6 +32,8 @@ class TestReportUpload:
         assert response.status_code == status.HTTP_201_CREATED
         assert response.data['success'] is True
         assert XRayReport.objects.count() == 1
+        report = XRayReport.objects.first()
+        assert report.cnn_status == XRayReport.CNNStatus.NOT_APPLICABLE
     
     def test_upload_image_success(self, authenticated_client):
         """Test successful image upload."""
@@ -49,6 +52,31 @@ class TestReportUpload:
         )
         
         assert response.status_code == status.HTTP_201_CREATED
+
+    def test_upload_image_cnn_failure_is_graceful(self, authenticated_client, monkeypatch):
+        """CNN API errors must not break image upload flow."""
+        def mock_cnn_post(*args, **kwargs):
+            raise requests.RequestException('CNN unavailable')
+
+        monkeypatch.setattr('apps.reports.cnn_client.requests.post', mock_cnn_post)
+
+        png_content = b'\x89PNG\r\n\x1a\n' + b'\x00' * 100
+        image_file = SimpleUploadedFile(
+            name='test_xray.png',
+            content=png_content,
+            content_type='image/png'
+        )
+
+        response = authenticated_client.post(
+            '/api/reports/upload/',
+            {'file': image_file},
+            format='multipart'
+        )
+
+        assert response.status_code == status.HTTP_201_CREATED
+        assert response.data['data']['cnn_status'] == XRayReport.CNNStatus.FAILED
+        report = XRayReport.objects.get(id=response.data['data']['id'])
+        assert report.cnn_status == XRayReport.CNNStatus.FAILED
     
     def test_upload_invalid_file_type(self, authenticated_client):
         """Test upload with invalid file type."""
@@ -131,6 +159,10 @@ class TestReportDetail:
         
         assert response.status_code == status.HTTP_200_OK
         assert response.data['data']['id'] == sample_report.id
+        assert 'cnn_conclusion' in response.data['data']
+        assert 'cnn_label' in response.data['data']
+        assert 'cnn_confidence' in response.data['data']
+        assert 'cnn_status' in response.data['data']
     
     def test_get_other_user_report_forbidden(self, authenticated_client, admin_user, db):
         """Test accessing other user's report."""

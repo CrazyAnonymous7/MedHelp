@@ -35,6 +35,30 @@ To prevent HTTP timeouts when processing large medical PDFs, we use **Celery** w
     *   **Step 3: Embed**: Calls the embedding model to convert text chunks into vector arrays.
     *   **Step 4: Persist**: Saves `ReportChunk` objects to the DB (PostgreSQL uses `pgvector`).
 
+## 🧠 Additive CNN Path (Image Reports)
+
+Report processing now includes an additive CNN sidecar call for image reports:
+
+1. `ReportProcessingService.process_report(...)` calls `_run_cnn_analysis(report)`.
+2. `_run_cnn_analysis` uses `CNNClient` (`backend/apps/reports/cnn_client.py`) to call `POST {CNN_API_URL}/predict`.
+3. Normalized CNN fields are saved on `XRayReport`:
+   - `cnn_status`
+   - `cnn_label`
+   - `cnn_confidence`
+   - `cnn_conclusion`
+4. Main extraction/chunking/embedding/Gemini flow continues regardless of CNN availability.
+
+PDF uploads are marked `cnn_status=not_applicable` and skip the sidecar request.
+
+## 🗃️ CNN Data Stored on `XRayReport`
+
+| Field | Type | Meaning |
+| :--- | :--- | :--- |
+| `cnn_status` | string enum | `not_run`, `success`, `failed`, `disabled`, `not_applicable` |
+| `cnn_label` | string | Raw model class (`PNEUMONIA` / `NORMAL`) |
+| `cnn_confidence` | float/null | Normalized score in `0..1` |
+| `cnn_conclusion` | string | UI-ready one-line conclusion |
+
 ## 📄 PDF Generation Engine
 
 The `pdf_generator.py` module is a custom engine built on **ReportLab**. It does *not* use HTML-to-PDF converters (like wkhtmltopdf) to ensure pixel-perfect rendering and hospital-grade reliability.
@@ -62,3 +86,12 @@ This ensures that even if a malicious user guesses a sequential ID, they receive
 | `/api/reports/upload` | `POST` | `201` | Upload PDF/Image. Triggers async task. |
 | `/api/reports/{id}/status` | `GET` | `200` | Poll status (`processing` vs `completed`). |
 | `/api/reports/{id}/download` | `GET` | `200` | Streams generated PDF binary. |
+
+### Serializer Exposure (CNN Fields)
+
+- `ReportListSerializer`: `cnn_conclusion`, `cnn_status`
+- `ReportDetailSerializer`: `cnn_conclusion`, `cnn_label`, `cnn_confidence`, `cnn_status`
+
+For complete request/response examples and runbook steps, see:
+
+- [CNN Integration Guide](../cnn-integration.md)
